@@ -57,8 +57,7 @@ export async function translateText(text, target) {
 export function translatePopup(stage, anchor, { text, target, fallback }, { closed }) {
   const result = el('p', { class: 'translation' }, 'Translating');
   const open = el('button', { onclick: () => { close(); fallback(); } }, 'Open in Google Translate');
-  const original = el('p', { class: 'original' }, text.length > 500 ? `${text.slice(0, 500)}\u2026` : text);
-  const tip = el('small', { class: 'tip' }, 'Press and hold the original text, then choose Translate to use Apple Translate');
+  const original = el('p', { class: 'original' }, text.length > 120 ? `${text.slice(0, 120)}\u2026` : text);
   let alive = true;
   const close = () => {
     if (!alive) return;
@@ -66,7 +65,7 @@ export function translatePopup(stage, anchor, { text, target, fallback }, { clos
     node.remove();
     closed();
   };
-  const node = el('div', { class: 'note translate-note' }, original, tip, result, el('div', { class: 'note-actions' }, open, el('button', { class: 'primary', onclick: close }, 'Done')));
+  const node = el('div', { class: 'note translate-note' }, original, result, el('div', { class: 'note-actions' }, open, el('button', { class: 'primary', onclick: close }, 'Done')));
   place(stage, node, anchor);
   translateText(text, target).then((out) => {
     if (!alive) return;
