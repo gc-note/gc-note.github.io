@@ -232,7 +232,8 @@ button.primary:active { background: var(--deep); }
 .memo-note textarea { height: 120px; resize: none; background: transparent; border: 0; }
 .translate-note { width: min(300px, calc(100% - 16px)); }
 .translate-note p { margin: 0; -webkit-user-select: text; user-select: text; }
-.translate-note .original { font-size: 12px; color: var(--soft); max-height: 4.2em; overflow: hidden; }
+.translate-note .original { font-size: 15px; line-height: 1.45; color: var(--ink); max-height: 6.5em; overflow-y: auto; padding: 6px 8px; border-radius: 8px; background: #f3f6fb; -webkit-touch-callout: default; }
+.translate-note .tip { color: var(--soft); font-size: 11.5px; line-height: 1.35; }
 .translate-note .translation { font-size: 16px; line-height: 1.5; max-height: 40vh; overflow-y: auto; }
 .translate-note .translation.failed { color: #c8322b; font-size: 14px; }
 .note-actions { display: flex; justify-content: flex-end; gap: 6px; }
