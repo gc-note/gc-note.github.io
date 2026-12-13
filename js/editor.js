@@ -232,9 +232,11 @@ export function openEditor(root, docId, startPage) {
   const copyBar = el('div', { class: 'copy-bar', hidden: true });
   const selBar = el('div', { class: 'sel-bar', hidden: true });
   const selPop = el('div', { class: 'pop sel-pop', hidden: true });
+  const blankBar = el('div', { class: 'sel-bar blank-bar', hidden: true });
   let propsOpen = false;
   let flipOpen = false;
   let cropping = null;
+  let blank = null;
   let wordList = false;
   function renderWordMenu(list) {
     wordList = list;
@@ -260,7 +262,7 @@ export function openEditor(root, docId, startPage) {
   const hint = el('div', { class: 'hint', hidden: true });
   const scroller = el('div', { class: 'scroller', role: 'scrollbar', 'aria-label': 'Scroll' }, icon('scroll-handle'));
   const backButton = el('button', { class: 'go-back', hidden: true });
-  stage.append(options, pop, seekBar, ...handles, copyBar, selBar, selPop, hint, scroller, backButton, pageChip, jumper);
+  stage.append(options, pop, seekBar, ...handles, copyBar, selBar, selPop, blankBar, hint, scroller, backButton, pageChip, jumper);
   let grab = null;
   scroller.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -737,17 +739,18 @@ export function openEditor(root, docId, startPage) {
     const held = gesture;
     const point = toWorld(e);
     const slot = slotAt(point);
-    if (!slot?.page.bg) return;
+    if (!slot?.page.bg) return false;
     const chars = await pdftext.pageText(slot.page.bg.blob, slot.page.bg.n).catch(() => null);
-    if (!chars || signal.aborted || prefs.tool || (gesture && gesture !== held) || held.moved) return;
+    if (!chars || signal.aborted || prefs.tool || (gesture && gesture !== held) || held.moved) return false;
     const range = pdftext.wordAt(chars, point[0] - slot.x, point[1] - slot.y, 8 / view.s);
-    if (!range) return;
+    if (!range) return false;
     if (gesture) gesture = { type: 'hold', id: held.id };
     selection.clear();
     words = { page: slot.page.id, chars, from: range[0], to: range[1] };
     renderWordMenu(false);
     renderOptions();
     draw();
+    return true;
   }
 
   async function copyWords() {
@@ -1841,7 +1844,6 @@ export function openEditor(root, docId, startPage) {
           el('option', { value, selected: prefs.shape === value }, label))));
     }
     if (replaying && playback) parts.push(el('button', { onclick: () => { replaying = false; player.audio.pause(); renderOptions(); } }, 'Pause Recording'));
-    if (!tool && !placing && clipboard.length) parts.push(el('button', { onclick: paste }, 'Paste'));
     options.replaceChildren(...parts.flat());
     options.hidden = !options.childElementCount || Boolean(placing);
     renderSelection();
@@ -1856,10 +1858,10 @@ export function openEditor(root, docId, startPage) {
     draw();
   }
 
-  function place(list, offset, pageId) {
+  function place(list, offset, pageId, offsetY = offset) {
     const group = uid();
     const copies = list.map((i) => ({
-      ...transform(i, (x) => x + offset, (y) => y + offset, 1),
+      ...transform(i, (x) => x + offset, (y) => y + offsetY, 1),
       ...identity(newItem({}, pageId)),
       ...(grouped(i) && { group })
     }));
@@ -2036,6 +2038,65 @@ export function openEditor(root, docId, startPage) {
     draw();
   }
 
+  function closeBlank() {
+    blank = null;
+    blankBar.hidden = true;
+  }
+
+  function openBlank(e) {
+    const point = toWorld(e);
+    const slot = slotAt(point);
+    if (!slot) return;
+    blank = { slot, at: [round(point[0] - slot.x), round(point[1] - slot.y)], screen: local(e), more: false };
+    renderBlank();
+  }
+
+  function renderBlank() {
+    if (!blank) return;
+    const { slot, at, more } = blank;
+    const parts = more
+      ? [
+        el('button', { onclick: () => { closeBlank(); addPhotoAt(slot, at); } }, icon('photo'), 'Image'),
+        el('button', { onclick: () => { closeBlank(); addSoundAt(slot, at); } }, icon('record'), 'Sound'),
+        el('button', { class: 'more', 'aria-label': 'Show less', onclick: () => { blank.more = false; renderBlank(); } }, '\u2039')]
+      : [
+        clipboard.length ? el('button', { onclick: () => { closeBlank(); pasteAt(slot, at); } }, 'Paste') : null,
+        el('button', { onclick: () => { closeBlank(); addMemoAt(slot, at); } }, 'Note'),
+        el('button', { onclick: () => { closeBlank(); startText(slot, at); } }, 'Text'),
+        el('button', { class: 'more', 'aria-label': 'Show more', onclick: () => { blank.more = true; renderBlank(); } }, '\u203A')];
+    blankBar.replaceChildren(...parts.filter(Boolean));
+    blankBar.hidden = false;
+    const half = blankBar.offsetWidth / 2;
+    const height = blankBar.offsetHeight;
+    const above = blank.screen.y - height - 22;
+    blankBar.style.left = `${Math.max(8 + half, Math.min(stage.clientWidth - half - 8, blank.screen.x))}px`;
+    blankBar.style.top = `${Math.max(8, Math.min(stage.clientHeight - height - 8, above >= 8 ? above : blank.screen.y + 22))}px`;
+  }
+
+  function pasteAt(slot, at) {
+    if (!clipboard.length) return;
+    const b = bounds(clipboard);
+    place(clipboard, at[0] - b.x, slot.page.id, at[1] - b.y);
+  }
+
+  function addMemoAt(slot, at) {
+    const fit = (v, max) => round(isBoard ? v - MEMO / 2 : Math.max(0, Math.min(max - MEMO, v - MEMO / 2)));
+    commit([newItem({ type: 'memo', w: MEMO, h: MEMO, x: fit(at[0], slot.page.w), y: fit(at[1], slot.page.h), text: '' }, slot.page.id)]);
+    renderOptions();
+    draw();
+  }
+
+  async function addPhotoAt(slot, at) {
+    const files = await pickFile('image/*', true);
+    if (files?.length) insertImages(files, { slot, at });
+  }
+
+  async function addSoundAt(slot, at) {
+    if (!recorder) await toggleRecording();
+    if (!recorder) return;
+    placeSound({ id: recorder.id }, { slot, at });
+  }
+
   function startText(slot, point) {
     const [x, y] = point;
     const existing = [...items(slot.page.id)].reverse().find((i) => i.type === 'text' && hits(i, x, y, 4));
@@ -2208,6 +2269,7 @@ export function openEditor(root, docId, startPage) {
     e.preventDefault();
     sync.hold();
     if (!layout.length) return;
+    if (blank) closeBlank();
     if (textEditor) { finishText(); return; }
     if (note) { closeNote(); return; }
     const dismissed = jumping;
@@ -2270,11 +2332,24 @@ export function openEditor(root, docId, startPage) {
       return;
     }
     if (tool) {
-      if ((touch && !prefs.finger) || !startTool(e, tool)) startPan(e, false);
+      if ((touch && !prefs.finger) || !startTool(e, tool)) {
+        startPan(e, false);
+        if (touch && !eraserButton) {
+          const held = gesture;
+          clearTimeout(pressTimer);
+          pressTimer = setTimeout(() => { if (gesture === held && !held.moved && !signal.aborted) openBlank(e); }, 450);
+        }
+      }
     } else if (!grabSelection(e)) {
       startPan(e, !wasFlinging && !dismissed);
       clearTimeout(pressTimer);
-      if (!wasFlinging) pressTimer = setTimeout(() => selectWord(e), 450);
+      if (!wasFlinging) {
+        const held = gesture;
+        pressTimer = setTimeout(async () => {
+          const picked = await selectWord(e);
+          if (!picked && gesture === held && !held.moved && !prefs.tool && !signal.aborted) openBlank(e);
+        }, 450);
+      }
     }
   }, { signal });
 
@@ -2458,6 +2533,7 @@ export function openEditor(root, docId, startPage) {
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (e.code === 'Space') spaceDown = true;
+    if (e.key === 'Escape' && blank) { closeBlank(); return; }
     if (e.key === 'Escape' && cropping) { finishCrop(false); return; }
     if (mod && key === 'z') {
       e.preventDefault();
@@ -2495,9 +2571,9 @@ export function openEditor(root, docId, startPage) {
     return { blob, w: canvas.width, h: canvas.height };
   }
 
-  async function insertImages(files) {
+  async function insertImages(files, where) {
     const added = [];
-    const target = page;
+    const target = where ? where.slot.page : page;
     const slot = slotOf(target.id);
     for (const file of files) {
       try {
@@ -2506,8 +2582,8 @@ export function openEditor(root, docId, startPage) {
         const maxH = isBoard ? 360 : target.h * 0.6;
         const k = Math.min(1, maxW / w, maxH / h);
         const middle = (stage.clientHeight / 2 - view.y) / view.s - slot.y;
-        const cx = isBoard ? (stage.clientWidth / 2 - view.x) / view.s : target.w / 2;
-        const cy = isBoard ? middle : Math.max((h * k) / 2, Math.min(target.h - (h * k) / 2, middle));
+        const cx = where ? where.at[0] : isBoard ? (stage.clientWidth / 2 - view.x) / view.s : target.w / 2;
+        const cy = where ? where.at[1] : isBoard ? middle : Math.max((h * k) / 2, Math.min(target.h - (h * k) / 2, middle));
         const shift = added.length * 18;
         added.push(newItem({
           type: 'image', blob: await store.addBlob(blob),
@@ -2709,20 +2785,21 @@ export function openEditor(root, docId, startPage) {
     else play(current && !player.audio.ended ? current : rec);
   }
 
-  function placeSound(rec) {
-    if (!page) return;
-    const slot = slotOf(page.id);
+  function placeSound(rec, where) {
+    const target = where ? where.slot.page : page;
+    if (!target) return;
+    const slot = slotOf(target.id);
     const middle = (stage.clientHeight / 2 - view.y) / view.s - slot.y;
-    const cx = isBoard ? (stage.clientWidth / 2 - view.x) / view.s : page.w / 2;
-    const cy = isBoard ? middle : Math.max(AUDIO.size, Math.min(page.h - AUDIO.size, middle));
-    const taken = items(page.id).filter((i) => i.type === 'audio').length % 5;
+    const cx = where ? where.at[0] : isBoard ? (stage.clientWidth / 2 - view.x) / view.s : target.w / 2;
+    const cy = where ? where.at[1] : isBoard ? middle : Math.max(AUDIO.size, Math.min(target.h - AUDIO.size, middle));
+    const taken = where ? 0 : items(target.id).filter((i) => i.type === 'audio').length % 5;
     const item = newItem({
       type: 'audio', rec: rec.id, w: AUDIO.size, h: AUDIO.size,
       x: round(cx - AUDIO.size / 2 + taken * 14), y: round(cy - AUDIO.size / 2 + taken * 14)
-    });
+    }, target.id);
     commit([item]);
     selection.clear();
-    select([], page.id);
+    select([], target.id);
   }
 
   function markPlaying() {

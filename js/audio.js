@@ -46,6 +46,7 @@ export async function createRecorder(docId, onPause = () => {}) {
   let ended = false;
   let opened = 0;
   let stalls = 0;
+  let firstId = null;
 
   const live = () => {
     const [track] = stream.getAudioTracks();
@@ -65,6 +66,7 @@ export async function createRecorder(docId, onPause = () => {}) {
   const begin = () => {
     const chunks = [];
     const id = uid();
+    firstId ??= id;
     const start = Date.now();
     const unlock = hold(id);
     const own = { start, last: start, end: null };
@@ -151,6 +153,7 @@ export async function createRecorder(docId, onPause = () => {}) {
   addEventListener('pointerdown', resume, true);
 
   return {
+    get id() { return firstId; },
     get paused() { return paused; },
     get elapsed() { return (total + (paused ? 0 : Date.now() - segment.start)) / 1000; },
     async stop() {
