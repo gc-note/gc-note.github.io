@@ -1,6 +1,7 @@
 import * as sync from './sync.js';
 import * as store from './store.js';
 import { el, icon, toast, confirmDialog, openDialog } from './util.js';
+import { themeControl } from './theme.js';
 
 const PENCIL = 'gn.pencilOnly';
 export const FEEDBACK = 'https://open.kakao.com/o/sRBVtF0i';
@@ -59,6 +60,7 @@ function openMenu(anchor, user, onSignOut) {
     el('a', { href: FEEDBACK, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(close) }, 'Open Chat'),
     el('button', { onclick: then(copyFeedback) }, 'Copy Link'));
   const menu = el('div', { class: 'menu account-menu' },
+    themeControl(),
     el('button', { disabled: Boolean(user.local), onclick: then(clearCache) }, icon('clear-cache'), el('span', {}, 'Clear Local Cache')),
     el('button', {
       'aria-expanded': 'false',

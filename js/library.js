@@ -1,6 +1,7 @@
 import * as store from './store.js';
 import * as model from './model.js';
 import { exportDoc, pdfFile, pageCanvas } from './export.js';
+import { wordmark } from './theme.js';
 import { el, ask, confirmDialog, pickFile, toast, debounce, uid, icon, dropdown, checklist, download } from './util.js';
 import { syncBadge } from './status.js';
 import { accountBar } from './account.js';
@@ -421,7 +422,7 @@ export function openLibrary(root, user, onSignOut) {
 
   root.replaceChildren(el('div', { class: 'library' },
     el('header', { class: 'bar' },
-      el('img', { class: 'brand', src: 'icons/logo.png?v=3', alt: 'G-Note' }),
+      wordmark('brand'),
       search,
       syncBadge(abort.signal),
       el('button', { class: 'bare help-button', 'aria-label': 'Help', title: 'Help', onclick: (e) => openHelp(e.currentTarget) }, icon('help'))),

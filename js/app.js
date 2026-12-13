@@ -3,6 +3,7 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { openLibrary, markOpened } from './library.js';
 import { el, toast } from './util.js';
+import { wordmark } from './theme.js';
 import { recoverRecordings } from './audio.js';
 
 const root = document.getElementById('app');
@@ -96,7 +97,7 @@ function showLogin() {
     }
   }, google ? [el('img', { src: 'icons/google-g.svg', alt: '' }), el('span', {}, 'Sign in with Google')] : 'Start in trial mode');
   root.replaceChildren(el('div', { class: 'login' },
-    el('h1', {}, el('img', { src: 'icons/logo.png?v=3', alt: 'G-Note', class: 'login-logo' })),
+    el('h1', {}, wordmark('login-logo')),
     el('p', {}, auth.configured()
       ? 'Your notes are saved in your own Google Drive'
       : 'Google sign-in is not set up yet. Notes are saved on this device only'),

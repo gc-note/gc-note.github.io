@@ -14,6 +14,7 @@ import { initHud, hudSwitch } from './perfhud.js';
 import { scribbleEnabled, scribbleSwitch, scribbleTargets } from './scribble.js';
 import { HOLD, recognize, snapEnabled, snapSwitch } from './shapesnap.js';
 import { smoothStroke, smoothingControl } from './smooth.js';
+import { themeControl } from './theme.js';
 import { bounds, hits, densify, dist, transform, cluster } from './geometry.js';
 import { createRecorder, createPlayer } from './audio.js';
 import { exportDoc, exportImage, pageCanvas } from './export.js';
@@ -2777,7 +2778,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       row('export-png', 'Export page as PNG', () => runExport('png')),
       row('recordings', 'Recordings', () => togglePanel('recordings')),
       el('hr', {}),
-      smoothingControl(), snapSwitch(), scribbleSwitch(), pencilSwitch(), hudSwitch(signal),
+      themeControl(), smoothingControl(), snapSwitch(), scribbleSwitch(), pencilSwitch(), hudSwitch(signal),
       el('hr', {}),
       el('button', { onclick: () => { close(); openHelp(anchor); } }, icon('help'), 'Help'));
   }
