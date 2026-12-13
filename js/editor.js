@@ -1478,9 +1478,9 @@ export function openEditor(root, docId, startPage) {
       el('div', { class: 'tape-grid' }, TAPE_SOLIDS.map((color) => cell(color, color))),
       el('div', { class: 'tape-grid' },
         TAPE_PATTERNS.map((name) => cell(name, name)),
-        el('button', { class: 'tape-add', 'aria-label': 'Add photo tape', title: 'Add photo tape', onclick: addTapePhoto }, icon('add')),
         photos.map((skin) => cell(`photo:${skin.id}`, undefined, skin.blob, tapeDeleting
-          ? el('button', { class: 'tape-x', 'aria-label': 'Delete this tape', onclick: () => removeTapePhoto(skin) }, '×') : null))),
+          ? el('button', { class: 'tape-x', 'aria-label': 'Delete this tape', onclick: () => removeTapePhoto(skin) }, '×') : null)),
+        el('button', { class: 'tape-add', 'aria-label': 'Add photo tape', title: 'Add photo tape', onclick: addTapePhoto }, icon('add'))),
       el('div', { class: 'row' }, slider('Width', 'tapeSize', 8, 48, 2))
     ];
   }
