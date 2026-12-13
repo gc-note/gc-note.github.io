@@ -1,10 +1,10 @@
 import * as store from './store.js';
 import * as sync from './sync.js';
 import * as pdf from './pdf.js';
-import { pagesOf, itemsOf, recordingsOf, newPage, pdfPages } from './model.js';
+import { pagesOf, itemsOf, recordingsOf, newPage, pdfPages, newMemoDoc, memoText } from './model.js';
 import { drawItem, drawStroke, loadImage, drawTemplate, textHeight, linkWidth, MARK_COLORS, FONT } from './render.js';
 import { display, displayPopup } from './display.js';
-import { memoPopup, linkPopup, translatePopup, webAddress } from './popups.js';
+import { linkPopup, translatePopup, webAddress } from './popups.js';
 import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
 import { openHelp } from './help.js';
@@ -27,11 +27,15 @@ import { fitText, shrink, clock, round } from './editor-util.js';
 import { createTapes } from './editor-tape.js';
 
 const sessions = new Map();
-let mode = 'annotate';
+let sharedMode = 'annotate';
 let clipboard = [];
 let pageClip = null;
 
-export function openEditor(root, docId, startPage) {
+export function openEditor(root, docId, startPage, memo = null) {
+  const compact = Boolean(memo);
+  let mode = compact ? 'annotate' : sharedMode;
+  let locked = false;
+  let noteSession = null;
   const abort = new AbortController();
   const { signal } = abort;
   const view = { s: 1, x: 0, y: 0 };
@@ -118,12 +122,47 @@ export function openEditor(root, docId, startPage) {
   }, TINTED[id] ? tinted(id) : icon(id));
   const placeButton = (kind, label) => el('button', { class: 'iconic', 'data-place': kind, 'aria-label': label, title: label, onclick: () => setPlacing(kind) }, icon(kind));
   const iconButton = (name, label, onclick) => el('button', { class: 'iconic', 'aria-label': label, title: label, onclick }, icon(name));
-  const toolbar = el('div', { class: 'tools' },
-    TOOLS.map(toolButton),
-    el('span', { class: 'divider' }),
-    isBoard ? null : MARKS.map(toolButton),
-    placeButton('memo', 'Memo'),
-    iconButton('photo', 'Photo', addImage));
+  let pen = 'pen';
+  let penHeld = false;
+  let penHold = 0;
+  const penButton = compact
+    ? el('button', {
+      'data-tool': 'pen',
+      'aria-label': 'Pen',
+      title: 'Pen',
+      onpointerdown: (e) => { buttonPointer = e.pointerType; },
+      onclick: () => {
+        if (penHeld) { penHeld = false; return; }
+        setTool(pen);
+      }
+    }, tinted('pen'))
+    : null;
+  const toolbar = el('div', { class: 'tools' }, ...(compact
+    ? [penButton, toolButton(['eraser', 'Eraser']), toolButton(['text', 'Text Box']), iconButton('photo', 'Photo', addImage)]
+    : [
+      TOOLS.map(toolButton),
+      el('span', { class: 'divider' }),
+      isBoard ? null : MARKS.map(toolButton),
+      placeButton('memo', 'Memo'),
+      iconButton('photo', 'Photo', addImage)]));
+  if (compact) {
+    penButton.addEventListener('pointerdown', () => {
+      clearTimeout(penHold);
+      penHeld = false;
+      penHold = setTimeout(() => {
+        penHeld = true;
+        if (prefs.tool !== 'pen' && prefs.tool !== 'hl') {
+          prefs.tool = pen;
+          selection.clear();
+          savePrefs();
+        }
+        popOpen = true;
+        renderOptions();
+      }, 450);
+    });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) penButton.addEventListener(type, () => clearTimeout(penHold));
+    penButton.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   const recordButton = iconButton('record', 'Record', toggleRecording);
   const redoButton = iconButton('redo', 'Redo', () => history(redoStack, undoStack, 'after'));
   const undoButton = iconButton('undo', 'Undo', () => history(undoStack, redoStack, 'before'));
@@ -166,13 +205,25 @@ export function openEditor(root, docId, startPage) {
     isBoard ? null : bare('pages', 'Page Thumbnails', () => togglePanel('pages')),
     syncBadge(signal));
   const modes = el('div', { class: 'bar modes' }, lead, pills, extras);
-  const tabs = tabStrip(docId);
+  const tabs = compact ? { node: null, render() {} } : tabStrip(docId);
+  let memoFull = false;
+  const expandButton = iconButton('fit-page', 'Fill the screen', () => {
+    memoFull = !memoFull;
+    expandButton.classList.toggle('on', memoFull);
+    expandButton.setAttribute('aria-label', memoFull ? 'Split the screen' : 'Fill the screen');
+    memo.onFull(memoFull);
+  });
+  const memoBar = compact ? el('div', { class: 'bar memo-bar' },
+    expandButton, undoButton, redoButton, el('span', { class: 'grow' }),
+    iconButton('trash', 'Delete note', () => memo.onRemove()),
+    el('button', { class: 'bare memo-close', 'aria-label': 'Close note', title: 'Close', onclick: () => memo.onClose() }, '\u00d7')) : null;
 
-  root.replaceChildren(el('div', { class: 'editor' },
-    modes,
-    el('div', { class: 'bar sub tool-bar' }, toolbar, pageTools,
-      el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton, redoButton)),
-    tabs.node,
+  root.replaceChildren(el('div', { class: `editor${compact ? ' compact' : ''}` },
+    ...(compact ? [memoBar, el('div', { class: 'bar sub tool-bar' }, toolbar)] : [
+      modes,
+      el('div', { class: 'bar sub tool-bar' }, toolbar, pageTools,
+        el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton, redoButton)),
+      tabs.node]),
     el('div', { class: 'body' }, side, stage, el('aside', { class: 'side right', hidden: true })),
     el('div', { class: 'dimmer' })
   ));
@@ -334,8 +385,10 @@ export function openEditor(root, docId, startPage) {
     let y = Math.max(0, Math.min(h - side, middle - side / 2));
     const memos = items(words.page).filter((i) => i.type === 'memo');
     while (memos.some((m) => Math.abs(m.x - x) < side && Math.abs(m.y - y) < side) && y + side * 2 <= h) y += side + 1;
-    commit([mark, newItem({ type: 'memo', x: round(x), y: round(y), w: round(side), h: round(side), text: '' }, words.page)]);
+    const memoItem = newItem({ type: 'memo', x: round(x), y: round(y), w: round(side), h: round(side), text: '' }, words.page);
+    commit([mark, memoItem]);
     clearWords();
+    openNote(memoItem);
   }
 
   function translateWords() {
@@ -445,15 +498,69 @@ export function openEditor(root, docId, startPage) {
   };
 
   function openMemo(slot, item) {
+    openNote(item);
+  }
+
+  async function openNote(item) {
     closeNote();
-    note = memoPopup(stage, anchorOf(slot, item.x + item.w / 2, item.y + item.h / 2), item.text, {
-      save: (text) => {
+    if (noteSession) await closeNoteSession();
+    let target = store.get(item.id)?.note;
+    if (!target || !store.get(target)) target = store.all('memo', (d) => d.of === item.id)[0]?.id;
+    if (target && store.get(item.id)?.note !== target) await store.patch(item.id, { note: target });
+    if (!target) {
+      const { doc, page: first } = newMemoDoc(item.id);
+      const records = [doc, first];
+      const old = store.get(item.id)?.text;
+      if (old) {
+        const width = first.w * 0.8;
+        records.push({
+          id: uid(), kind: 'item', doc: doc.id, page: first.id, z: Date.now(), t: Date.now(), type: 'text',
+          x: round(first.w * 0.16), y: 26, w: round(width), h: round(textHeight(old, width, 16)), text: old, color: '#111827', size: 16
+        });
+      }
+      await store.put(records);
+      target = doc.id;
+      await store.patch(item.id, { note: target });
+    }
+    const pane = el('div', { class: 'memo-pane' });
+    editor.append(pane);
+    editor.classList.add('split');
+    locked = true;
+    selection.clear();
+    words = null;
+    const before = prefs.tool;
+    const stop = openEditor(pane, target, null, {
+      onFull: (full) => { editor.classList.toggle('memo-full', full); },
+      onClose: () => { closeNoteSession(); },
+      onRemove: async () => {
+        if (!await confirmDialog('Delete this note?')) return;
         const current = store.get(item.id);
-        if (current && text !== current.text) commit([{ ...current, text }]);
-      },
-      remove: () => { if (store.get(item.id)) commit([tombstone(item.id)]); },
-      closed: () => { note = null; }
+        await closeNoteSession();
+        if (current) commit([tombstone(current.id)]);
+      }
     });
+    noteSession = { id: item.id, target, pane, stop, before };
+    renderOptions();
+    draw();
+  }
+
+  async function closeNoteSession() {
+    const open = noteSession;
+    if (!open) return;
+    noteSession = null;
+    open.stop();
+    open.pane.remove();
+    editor.classList.remove('split', 'memo-full');
+    locked = false;
+    prefs.tool = open.before;
+    savePrefs();
+    const owner = store.get(open.id);
+    if (owner) {
+      const text = memoText(open.target);
+      if (text !== (owner.text ?? '')) await store.patch(owner.id, { text });
+    }
+    renderOptions();
+    draw();
   }
 
   const pageNumber = (id) => pagesOf(docId).findIndex((p) => p.id === id) + 1;
@@ -536,7 +643,9 @@ export function openEditor(root, docId, startPage) {
     const [x, y] = g.point;
     if (kind === 'memo') {
       const fit = (v, max) => round(isBoard ? v - MEMO / 2 : Math.max(0, Math.min(max - MEMO, v - MEMO / 2)));
-      commit([newItem({ type: 'memo', w: MEMO, h: MEMO, x: fit(x, g.slot.page.w), y: fit(y, g.slot.page.h), text: '' }, g.slot.page.id)]);
+      const item = newItem({ type: 'memo', w: MEMO, h: MEMO, x: fit(x, g.slot.page.w), y: fit(y, g.slot.page.h), text: '' }, g.slot.page.id);
+      commit([item]);
+      openNote(item);
     } else if (kind === 'link') editLink(g.slot, x, y);
     renderOptions();
   }
@@ -671,7 +780,7 @@ export function openEditor(root, docId, startPage) {
 
   function scrollTrack() {
     if (isBoard || !layout.length) return null;
-    const axis = display.flow === 'horizontal' ? 'x' : 'y';
+    const axis = flow() === 'horizontal' ? 'x' : 'y';
     const space = axis === 'x' ? stage.clientWidth : stage.clientHeight;
     const length = (axis === 'x' ? content.w : content.h) * view.s + MARGIN * 2;
     const range = length - space;
@@ -778,7 +887,8 @@ export function openEditor(root, docId, startPage) {
   }
 
   function setMode(next) {
-    mode = isBoard ? 'annotate' : next;
+    mode = isBoard || compact ? 'annotate' : next;
+    if (!compact) sharedMode = mode;
     popOpen = false;
     placing = null;
     closeNote();
@@ -848,7 +958,7 @@ export function openEditor(root, docId, startPage) {
   const slotAt = ([x, y]) => (isBoard ? layout[0]
     : layout.find((l) => x >= l.x && x <= l.x + l.page.w && y >= l.y && y <= l.y + l.page.h));
 
-  const flow = () => (isBoard ? 'board' : display.flow);
+  const flow = () => (isBoard ? 'board' : compact ? 'vertical' : display.flow);
 
   function relayout() {
     const pages = pagesOf(docId);
@@ -958,7 +1068,7 @@ export function openEditor(root, docId, startPage) {
     if (!slot) return;
     finishText();
     if (!isBoard) {
-      const lead = (space, length) => (display.fit === 'page' ? Math.max(MARGIN, (space - length) / 2) : MARGIN);
+      const lead = (space, length) => (!compact && display.fit === 'page' ? Math.max(MARGIN, (space - length) / 2) : MARGIN);
       if (flow() === 'horizontal') view.x = Math.max(MARGIN, (stage.clientWidth - slot.page.w * view.s) / 2) - slot.x * view.s;
       else view.y = lead(stage.clientHeight, slot.page.h * view.s) - slot.y * view.s;
       clamp();
@@ -996,6 +1106,7 @@ export function openEditor(root, docId, startPage) {
   }
 
   function saveView() {
+    if (compact) return;
     const slot = page && size.w && slotOf(page.id);
     if (!slot) return;
     localStorage.setItem(`gn.view:${docId}`, JSON.stringify({
@@ -1004,6 +1115,7 @@ export function openEditor(root, docId, startPage) {
   }
 
   function restoreView() {
+    if (compact) return false;
     const saved = JSON.parse(localStorage.getItem(`gn.view:${docId}`) || 'null');
     const slot = saved && (!startPage || startPage === saved.page) && slotOf(saved.page);
     if (!slot) return false;
@@ -1034,6 +1146,7 @@ export function openEditor(root, docId, startPage) {
 
   function fitScale() {
     const width = (stage.clientWidth - FIT_GAP * 2) / unit.w;
+    if (compact) return stage.clientWidth / unit.w;
     return layout.length === 1 || display.fit === 'page' ? Math.min(width, (stage.clientHeight - FIT_GAP * 2) / unit.h) : width;
   }
 
@@ -1677,6 +1790,15 @@ export function openEditor(root, docId, startPage) {
   function renderOptions() {
     const { tool } = prefs;
     if (tool) setFocus(false);
+    if (compact) {
+      if (tool === 'pen' || tool === 'hl') pen = tool;
+      if (penButton.dataset.tool !== pen) {
+        penButton.dataset.tool = pen;
+        penButton.setAttribute('aria-label', pen === 'hl' ? 'Highlighter' : 'Pen');
+        penButton.title = pen === 'hl' ? 'Highlighter' : 'Pen';
+        penButton.replaceChildren(tinted(pen));
+      }
+    }
     for (const button of toolbar.querySelectorAll('[data-tool]')) {
       const on = button.dataset.tool === tool;
       button.classList.toggle('on', on);
@@ -1712,6 +1834,10 @@ export function openEditor(root, docId, startPage) {
           }, el('i', { style: `width:${width}px;height:${width}px` })))));
       } else {
         pop.replaceChildren(
+          compact ? el('div', { class: 'row' }, [['pen', 'Pen'], ['hl', 'Highlighter']].map(([id, label]) => el('button', {
+            class: tool === id ? 'on' : '',
+            onclick: () => { prefs.tool = id; savePrefs(); renderOptions(); }
+          }, label))) : '',
           el('div', { class: 'row' }, swatches(colorKey, tool === 'hl' ? HL_COLORS : PEN_COLORS, () => { popOpen = false; })),
           el('div', { class: 'row' }, slider('Thickness', tool === 'pen' ? 'penSize' : 'hlSize', 0.5, 10, 0.5)),
           tool === 'pen'
@@ -1946,19 +2072,22 @@ export function openEditor(root, docId, startPage) {
   function renderBlank() {
     if (!blank) return;
     const { slot, at, more } = blank;
-    const paste = el('button', { onclick: () => { closeBlank(); pasteAt(slot, at); } }, more ? icon('copy') : null, 'Paste');
-    const note = el('button', { onclick: () => { closeBlank(); addMemoAt(slot, at); } }, more ? icon('memo') : null, 'Note');
-    const text = el('button', { onclick: () => { closeBlank(); startText(slot, at); } }, more ? icon('text') : null, 'Text');
-    const parts = more
-      ? [
-        paste, note, text,
-        el('button', { onclick: () => { closeBlank(); addPhotoAt(slot, at); } }, icon('photo'), 'Image'),
-        el('button', { onclick: () => { closeBlank(); addSoundAt(slot, at); } }, icon('record'), 'Sound'),
-        el('button', { class: 'more', 'aria-label': 'Show less', onclick: () => { blank.more = false; renderBlank(); } }, '\u2039')]
-      : [
-        paste, note, text,
-        el('button', { class: 'more', 'aria-label': 'Show more', onclick: () => { blank.more = true; renderBlank(); } }, '\u203A')];
-    blankBar.classList.toggle('stack', Boolean(more));
+    const stacked = more && !compact;
+    const paste = el('button', { onclick: () => { closeBlank(); pasteAt(slot, at); } }, stacked ? icon('copy') : null, 'Paste');
+    const note = el('button', { onclick: () => { closeBlank(); addMemoAt(slot, at); } }, stacked ? icon('memo') : null, 'Note');
+    const text = el('button', { onclick: () => { closeBlank(); startText(slot, at); } }, stacked ? icon('text') : null, 'Text');
+    const image = el('button', { onclick: () => { closeBlank(); addPhotoAt(slot, at); } }, stacked ? icon('photo') : null, 'Image');
+    const parts = compact
+      ? [paste, text, image]
+      : more
+        ? [
+          paste, note, text, image,
+          el('button', { onclick: () => { closeBlank(); addSoundAt(slot, at); } }, icon('record'), 'Sound'),
+          el('button', { class: 'more', 'aria-label': 'Show less', onclick: () => { blank.more = false; renderBlank(); } }, '\u2039')]
+        : [
+          paste, note, text,
+          el('button', { class: 'more', 'aria-label': 'Show more', onclick: () => { blank.more = true; renderBlank(); } }, '\u203A')];
+    blankBar.classList.toggle('stack', stacked);
     blankBar.replaceChildren(...parts.filter(Boolean));
     blankBar.hidden = false;
     const half = blankBar.offsetWidth / 2;
@@ -1997,9 +2126,11 @@ export function openEditor(root, docId, startPage) {
 
   function addMemoAt(slot, at) {
     const fit = (v, max) => round(isBoard ? v - MEMO / 2 : Math.max(0, Math.min(max - MEMO, v - MEMO / 2)));
-    commit([newItem({ type: 'memo', w: MEMO, h: MEMO, x: fit(at[0], slot.page.w), y: fit(at[1], slot.page.h), text: '' }, slot.page.id)]);
+    const item = newItem({ type: 'memo', w: MEMO, h: MEMO, x: fit(at[0], slot.page.w), y: fit(at[1], slot.page.h), text: '' }, slot.page.id);
+    commit([item]);
     renderOptions();
     draw();
+    openNote(item);
   }
 
   async function addPhotoAt(slot, at) {
@@ -2201,6 +2332,10 @@ export function openEditor(root, docId, startPage) {
       return;
     }
     if (gesture) return;
+    if (locked) {
+      startPan(e, false);
+      return;
+    }
     if (e.button === 1 || spaceDown) {
       startPan(e, false);
       return;
@@ -2437,7 +2572,7 @@ export function openEditor(root, docId, startPage) {
   }, { passive: false, signal });
 
   addEventListener('keydown', (e) => {
-    if (e.target.closest('input, textarea, select, dialog')) return;
+    if (locked || e.target.closest('input, textarea, select, dialog')) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (e.code === 'Space') spaceDown = true;
@@ -2458,7 +2593,7 @@ export function openEditor(root, docId, startPage) {
   addEventListener('keyup', (e) => { if (e.code === 'Space') spaceDown = false; }, { signal });
 
   addEventListener('paste', (e) => {
-    if (e.target.closest('input, textarea, dialog')) return;
+    if (locked || e.target.closest('input, textarea, dialog')) return;
     const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
     if (files.length) insertImages(files);
     else paste();
@@ -2883,7 +3018,11 @@ export function openEditor(root, docId, startPage) {
       source = null;
       player.stop();
     }
-    if (!store.get(docId) || store.get(docId).trashed) { location.hash = ''; return; }
+    if (!store.get(docId) || store.get(docId).trashed) {
+      if (compact) memo.onClose();
+      else location.hash = '';
+      return;
+    }
     const before = slotOf(page?.id);
     relayout();
     if (!layout.length) return;
@@ -2924,20 +3063,27 @@ export function openEditor(root, docId, startPage) {
   setMode(mode);
   updateBookmark();
   applyDisplay();
-  if (!isBoard) watchTopTap(topTap, signal);
-  initHud(signal);
+  if (!isBoard && !compact) watchTopTap(topTap, signal);
+  if (!compact) initHud(signal);
+  if (compact) {
+    prefs.tool = 'pen';
+    renderOptions();
+  }
   if (!page) toast('Syncing pages');
 
   return () => {
     finishText();
     closeNote();
+    noteSession?.stop();
     wake?.release().catch(() => {});
     clearTimeout(backTimer);
     clearTimeout(scrollerTimer);
     if (page) {
       session.page = page.id;
-      rememberPage(docId, page.id);
-      saveView();
+      if (!compact) {
+        rememberPage(docId, page.id);
+        saveView();
+      }
     }
     clearTimeout(chipTimer);
     abort.abort();

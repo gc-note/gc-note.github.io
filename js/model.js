@@ -13,6 +13,30 @@ export const newPage = (doc, order, extra = {}) => ({
   id: uid(), kind: 'page', doc, order, ...A4, template: 'blank', color: '#ffffff', bg: null, ...extra
 });
 
+export const MEMO_PAGE = { w: 500, h: 6000, template: 'memo' };
+
+export function newMemoDoc(of) {
+  const doc = { id: uid(), kind: 'memo', type: 'notebook', title: '', of, trashed: 0, createdAt: Date.now(), text: '' };
+  return { doc, page: newPage(doc.id, 1, MEMO_PAGE) };
+}
+
+export function memoText(noteId) {
+  return pagesOf(noteId).flatMap((p) => itemsOf(p.id)).filter((i) => i.type === 'text').map((i) => i.text).join('\n').trim();
+}
+
+function memoRecords(noteId, ownerId) {
+  const note = store.get(noteId);
+  if (!note) return { id: null, records: [] };
+  const id = uid();
+  const records = [{ ...note, id, of: ownerId }];
+  for (const page of pagesOf(noteId)) {
+    const pageId = uid();
+    records.push({ ...page, id: pageId, doc: id });
+    for (const item of itemsOf(page.id)) records.push({ ...item, id: uid(), doc: id, page: pageId });
+  }
+  return { id, records };
+}
+
 export async function createDoc(type, title, folder = null) {
   const doc = { id: uid(), kind: 'doc', type, title, folder, fav: false, trashed: 0, createdAt: Date.now(), text: '' };
   const records = [doc];
@@ -61,17 +85,32 @@ export async function duplicateDoc(docId) {
     const pageId = pageIds.get(page.id);
     records.push({ ...page, id: pageId, doc: id });
     for (const item of itemsOf(page.id)) {
-      records.push({ ...item, id: uid(), doc: id, page: pageId, ...(item.rec && { rec: recordings.get(item.rec) ?? item.rec }), ...(item.to && { to: pageIds.get(item.to) ?? item.to }) });
+      const copy = { ...item, id: uid(), doc: id, page: pageId, ...(item.rec && { rec: recordings.get(item.rec) ?? item.rec }), ...(item.to && { to: pageIds.get(item.to) ?? item.to }) };
+      if (item.note) {
+        const made = memoRecords(item.note, copy.id);
+        if (made.id) {
+          copy.note = made.id;
+          records.push(...made.records);
+        } else delete copy.note;
+      }
+      records.push(copy);
     }
   }
   await store.put(records);
 }
 
 export async function destroyDoc(docId) {
+  const own = store.all('item', (i) => i.doc === docId);
+  const notes = own.filter((i) => i.note && store.get(i.note)).flatMap((i) => [
+    store.get(i.note),
+    ...pagesOf(i.note),
+    ...store.all('item', (m) => m.doc === i.note)
+  ]);
   const records = [
     store.get(docId),
     ...pagesOf(docId),
-    ...store.all('item', (i) => i.doc === docId),
+    ...own,
+    ...notes,
     ...recordingsOf(docId)
   ];
   const blobs = new Set(records.map((r) => r.bg?.blob ?? r.blob).filter(Boolean));

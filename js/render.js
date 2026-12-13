@@ -438,11 +438,12 @@ export function drawTemplate(ctx, page, area) {
   ctx.save();
   ctx.strokeStyle = ctx.fillStyle = dark ? '#444c56' : '#d3d9e2';
   ctx.lineWidth = 0.8;
-  const gap = template === 'lined' || template === 'cornell' ? 26 : 22;
+  const gap = template === 'lined' || template === 'cornell' || template === 'memo' ? 26 : 22;
   const startX = Math.floor(area.x / gap) * gap;
   const startY = Math.floor(area.y / gap) * gap;
   ctx.beginPath();
-  if (template === 'lined' || template === 'grid' || template === 'cornell') {
+  if (template === 'memo') ctx.strokeStyle = '#c3cfe2';
+  if (template === 'lined' || template === 'grid' || template === 'cornell' || template === 'memo') {
     for (let y = Math.max(startY, page.infinite ? startY : gap * 2); y < area.y + area.h; y += gap) {
       ctx.moveTo(area.x, y);
       ctx.lineTo(area.x + area.w, y);
@@ -461,6 +462,14 @@ export function drawTemplate(ctx, page, area) {
     ctx.lineTo(page.w, page.h * 0.82);
   }
   ctx.stroke();
+  if (template === 'memo') {
+    ctx.strokeStyle = '#ef6b6b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(page.w * 0.12, area.y);
+    ctx.lineTo(page.w * 0.12, area.y + area.h);
+    ctx.stroke();
+  }
   if (template === 'dots' && area.w / gap < 250) {
     for (let x = startX; x < area.x + area.w; x += gap) {
       for (let y = startY; y < area.y + area.h; y += gap) ctx.fillRect(x - 1, y - 1, 2, 2);

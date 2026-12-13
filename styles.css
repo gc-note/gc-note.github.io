@@ -465,3 +465,23 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .sel-bar.stack button + button { border-left: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .sel-bar.stack button.more { justify-content: center; }
 .sel-bar button.strong { font-weight: 600; color: var(--blue); }
+
+.editor.split { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); position: relative; padding-bottom: 0; }
+.editor.split > .modes, .editor.split > .tool-bar, .editor.split > .doc-tabs { display: none; }
+.editor.split > .body { grid-column: 1; grid-row: 1; min-width: 0; padding-top: var(--top); }
+.editor.split > .memo-pane { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; overflow: hidden; }
+.memo-pane > .editor { flex: 1; min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
+.editor.split.memo-full > .memo-pane { position: absolute; inset: 0; z-index: 40; border: 0; grid-area: 1 / 1 / -1 / -1; }
+.editor.compact > .memo-bar { padding-top: 6px; gap: 2px; background: var(--pane); overflow: visible; }
+.editor.compact > .memo-bar .grow { flex: 1; }
+.editor.compact > .memo-bar button { border-color: transparent; background: none; border-radius: 10px; }
+.editor.compact > .memo-bar button:disabled { opacity: .35; }
+.editor.compact > .memo-bar .memo-close { font-size: 26px; line-height: 1; padding: 2px 12px; }
+.editor.compact > .tool-bar { justify-content: center; }
+.editor.compact[data-toolbar="bottom"] { padding-top: 0; }
+@media (orientation: landscape) { .editor.compact > .memo-bar { padding-top: calc(6px + var(--top)); } }
+.editor.split.memo-full .editor.compact > .memo-bar { padding-top: calc(6px + var(--top)); }
+@media (orientation: portrait) {
+  .editor.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .editor.split > .memo-pane { grid-column: 1; grid-row: 2; border-left: 0; border-top: 1px solid var(--line); }
+}
