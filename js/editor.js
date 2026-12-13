@@ -2,7 +2,6 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import * as pdf from './pdf.js';
 import { pagesOf, itemsOf, recordingsOf, newPage, pdfPages } from './model.js';
-import { cropImage } from './imagecrop.js';
 import { drawItem, drawStroke, loadImage, drawTemplate, textHeight, linkWidth, MARK_COLORS, FONT, TAPE_SOLIDS, TAPE_PATTERNS, tapeSwatch } from './render.js';
 import { cropSquare } from './cropper.js';
 import { display, displayPopup } from './display.js';
@@ -235,6 +234,7 @@ export function openEditor(root, docId, startPage) {
   const selPop = el('div', { class: 'pop sel-pop', hidden: true });
   let propsOpen = false;
   let flipOpen = false;
+  let cropping = null;
   let wordList = false;
   function renderWordMenu(list) {
     wordList = list;
@@ -1248,7 +1248,7 @@ export function openEditor(root, docId, startPage) {
         } else drawTemplate(ctx, p, { x: 0, y: 0, w: p.w, h: p.h });
       }
       for (const item of items(p.id)) {
-        if (textEditor?.id === item.id) continue;
+        if (textEditor?.id === item.id || cropping?.id === item.id) continue;
         const shown = preview?.has(item.id) ? preview.get(item.id) : [item];
         const unheard = playback && item.t > playback.time && item.t <= playback.rec.start + playback.rec.dur * 1000;
         if (item.type === 'audio') ctx.globalAlpha = !prefs.tool && selection.has(item.id) ? 1 : 0.4;
@@ -1344,6 +1344,11 @@ export function openEditor(root, docId, startPage) {
     }
     const slot = selection.size && slotOf(selectionPage);
     if (!slot) return;
+    if (cropping && cropping.page === selectionPage) {
+      ctx.translate(slot.x, slot.y);
+      drawCropMode(ctx);
+      return;
+    }
     const list = selected().flatMap((i) => preview?.get(i.id) ?? [i]);
     if (!list.length) return;
     const b = bounds(list);
@@ -1531,26 +1536,113 @@ export function openEditor(root, docId, startPage) {
 
   const colorable = (list) => list.filter((i) => i.type !== 'image' && i.type !== 'tape' && i.type !== 'audio');
 
+  const CROP_MIN = 0.06;
+  const cropBox = () => {
+    const { full, rect } = cropping;
+    return { x: full.x + rect.x * full.w, y: full.y + rect.y * full.h, w: rect.w * full.w, h: rect.h * full.h };
+  };
+  const cropGrips = (b) => [
+    ['tl', b.x, b.y], ['t', b.x + b.w / 2, b.y], ['tr', b.x + b.w, b.y],
+    ['l', b.x, b.y + b.h / 2], ['r', b.x + b.w, b.y + b.h / 2],
+    ['bl', b.x, b.y + b.h], ['b', b.x + b.w / 2, b.y + b.h], ['br', b.x + b.w, b.y + b.h]
+  ].map(([name, x, y]) => ({ name, x, y }));
+
   async function cropPhoto(held) {
     const item = store.get(held.id);
     if (!item) return;
     const entry = loadImage(item.blob);
-    const img = entry.img ?? await entry.promise;
+    await (entry.img ?? entry.promise);
     const c = item.crop ?? [0, 0, 1, 1];
     const flip = Boolean(item.flip);
-    const before = { x: flip ? 1 - (c[0] + c[2]) : c[0], y: c[1], w: c[2], h: c[3] };
-    const next = await cropImage(img, before, flip);
-    if (!next || !store.get(item.id)) return;
-    const fullW = item.w / before.w;
-    const fullH = item.h / before.h;
-    commit([{
-      ...item,
-      x: round(item.x + (next.x - before.x) * fullW),
-      y: round(item.y + (next.y - before.y) * fullH),
-      w: round(next.w * fullW),
-      h: round(next.h * fullH),
-      crop: [flip ? 1 - (next.x + next.w) : next.x, next.y, next.w, next.h]
-    }]);
+    const here = { x: flip ? 1 - (c[0] + c[2]) : c[0], y: c[1], w: c[2], h: c[3] };
+    const fw = item.w / here.w;
+    const fh = item.h / here.h;
+    cropping = { id: item.id, page: selectionPage, flip, full: { x: item.x - here.x * fw, y: item.y - here.y * fh, w: fw, h: fh }, rect: { ...here }, dirty: false };
+    flipOpen = false;
+    renderOptions();
+    draw();
+  }
+
+  function finishCrop(apply) {
+    const state = cropping;
+    cropping = null;
+    const item = state && store.get(state.id);
+    if (apply && item && state.dirty) {
+      const b = { x: state.full.x + state.rect.x * state.full.w, y: state.full.y + state.rect.y * state.full.h, w: state.rect.w * state.full.w, h: state.rect.h * state.full.h };
+      const d = state.rect;
+      commit([{
+        ...item,
+        x: round(b.x), y: round(b.y), w: round(b.w), h: round(b.h),
+        crop: [state.flip ? 1 - (d.x + d.w) : d.x, d.y, d.w, d.h]
+      }]);
+    }
+    renderOptions();
+    draw();
+  }
+
+  function drawCropMode(ctx) {
+    const item = store.get(cropping.id);
+    const entry = item && loadImage(item.blob);
+    if (!entry?.img) return;
+    const { full } = cropping;
+    ctx.save();
+    if (cropping.flip) {
+      ctx.translate(full.x * 2 + full.w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(entry.img, full.x, full.y, full.w, full.h);
+    ctx.restore();
+    const b = cropBox();
+    ctx.fillStyle = 'rgba(55, 65, 81, .55)';
+    ctx.beginPath();
+    ctx.rect(full.x, full.y, full.w, full.h);
+    ctx.rect(b.x, b.y, b.w, b.h);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 1.5 / view.s;
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = '#111';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5 / view.s;
+    for (const g of cropGrips(b)) {
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, 6.5 / view.s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  function grabCrop(e) {
+    const slot = slotOf(cropping.page);
+    if (!slot) return false;
+    const [x, y] = toPage(e, slot);
+    const b = cropBox();
+    const reach = 18 / view.s;
+    const near = cropGrips(b).map((g) => ({ g, d: dist(x, y, g.x, g.y) })).filter(({ d }) => d < reach).sort((p, q) => p.d - q.d)[0]?.g;
+    const inside = x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    if (!near && !inside) return false;
+    gesture = { type: 'crop', part: near?.name ?? 'move', id: e.pointerId, slot, from: [x, y], start: { ...cropping.rect } };
+    renderSelection();
+    return true;
+  }
+
+  function moveCrop(point) {
+    const { full, rect } = cropping;
+    const { start, part, from } = gesture;
+    const dx = (point[0] - from[0]) / full.w;
+    const dy = (point[1] - from[1]) / full.h;
+    let { x, y, w, h } = start;
+    if (part === 'move') {
+      x = Math.max(0, Math.min(1 - w, x + dx));
+      y = Math.max(0, Math.min(1 - h, y + dy));
+    } else {
+      if (part.includes('l')) { const nx = Math.max(0, Math.min(start.x + start.w - CROP_MIN, start.x + dx)); w = start.x + start.w - nx; x = nx; }
+      if (part.includes('r')) w = Math.max(CROP_MIN, Math.min(1 - start.x, start.w + dx));
+      if (part.includes('t')) { const ny = Math.max(0, Math.min(start.y + start.h - CROP_MIN, start.y + dy)); h = start.y + start.h - ny; y = ny; }
+      if (part.includes('b')) h = Math.max(CROP_MIN, Math.min(1 - start.y, start.h + dy));
+    }
+    Object.assign(rect, { x, y, w, h });
+    cropping.dirty = true;
     draw();
   }
 
@@ -1586,7 +1678,8 @@ export function openEditor(root, docId, startPage) {
 
   function renderSelection() {
     const list = !prefs.tool && !placing && selection.size ? selected() : [];
-    if (!list.length) { propsOpen = false; flipOpen = false; }
+    if (!list.length) { propsOpen = false; flipOpen = false; cropping = null; }
+    if (cropping && !store.get(cropping.id)) cropping = null;
     selBar.dataset.on = list.length ? '1' : '';
     selPop.dataset.on = '';
     if (!list.length) {
@@ -1600,16 +1693,26 @@ export function openEditor(root, docId, startPage) {
     const [photo] = list;
     const parts = [];
     const single = list.length === 1 && photo.type === 'image';
-    if (single) {
+    selBar.classList.toggle('stack', Boolean(single && flipOpen && !cropping));
+    if (cropping) {
+      parts.push(
+        el('button', { onclick: () => finishCrop(false) }, 'Cancel'),
+        el('button', { class: 'strong', onclick: () => finishCrop(true) }, 'Done'));
+    } else if (single && flipOpen) {
+      const fresh = () => store.get(photo.id);
       parts.push(
         el('button', { onclick: () => savePhoto(photo) }, icon('download'), 'Save Image'),
+        el('button', { onclick: copySelection }, icon('copy'), 'Copy'),
+        el('button', { class: 'danger', onclick: deleteSelection }, icon('trash'), 'Delete'),
+        el('button', { onclick: () => cropPhoto(photo) }, icon('crop'), 'Crop'),
+        el('button', { onclick: () => { const now = fresh(); if (now) commit([{ ...now, flip: !now.flip }]); draw(); } }, icon('flip'), 'Flip'),
+        el('button', { class: 'more', 'aria-label': 'Show less', onclick: () => { flipOpen = false; renderSelection(); } }, '\u2039'));
+    } else if (single) {
+      parts.push(
         el('button', { onclick: copySelection }, 'Copy'),
         el('button', { class: 'danger', onclick: deleteSelection }, 'Delete'),
-        el('button', { onclick: () => cropPhoto(photo) }, icon('crop'), 'Crop'),
-        el('button', { class: 'more', 'aria-label': flipOpen ? 'Hide flip' : 'Show flip', onclick: () => { flipOpen = !flipOpen; renderSelection(); } }, flipOpen ? '\u2039' : '\u203A'));
-      if (flipOpen) {
-        parts.push(el('button', { 'aria-label': 'Flip', title: 'Flip', onclick: () => { const now = store.get(photo.id); if (now) commit([{ ...now, flip: !now.flip }]); draw(); } }, icon('flip')));
-      }
+        el('button', { onclick: () => cropPhoto(photo) }, 'Crop'),
+        el('button', { class: 'more', 'aria-label': 'Show more', onclick: () => { flipOpen = true; renderSelection(); } }, '\u203A'));
     } else {
       if (stylable) parts.push(el('button', { class: propsOpen ? 'on' : '', 'aria-label': 'Properties', title: 'Properties', onclick: () => { propsOpen = !propsOpen; renderSelection(); } }, icon('properties')));
       const moment = recordedMoment();
@@ -1619,6 +1722,7 @@ export function openEditor(root, docId, startPage) {
     }
     selBar.replaceChildren(...parts);
     selBar.hidden = false;
+    if (cropping) propsOpen = false;
     if (propsOpen && stylable) {
       const sized = list.filter((i) => i.type === 'stroke' || i.type === 'shape');
       const highlighter = sized.length > 0 && sized.every((i) => i.type === 'stroke' && i.tool === 'hl');
@@ -1650,13 +1754,13 @@ export function openEditor(root, docId, startPage) {
 
   function placeSelection() {
     const slot = selBar.dataset.on && selection.size && slotOf(selectionPage);
-    const hide = !slot || gesture?.type === 'move' || gesture?.type === 'scale';
+    const hide = !slot || gesture?.type === 'move' || gesture?.type === 'scale' || gesture?.type === 'crop' || Boolean(cropping && !cropping.dirty);
     selBar.hidden = hide || !selBar.childElementCount;
     selPop.hidden = hide || !propsOpen || !selPop.childElementCount;
     if (!slot || selBar.hidden) return;
     const list = selected().flatMap((i) => preview?.get(i.id) ?? [i]);
     if (!list.length) return;
-    const b = bounds(list);
+    const b = cropping ? cropBox() : bounds(list);
     const top = view.y + (slot.y + b.y) * view.s;
     const bottom = view.y + (slot.y + b.y + b.h) * view.s;
     const middle = view.x + (slot.x + b.x + b.w / 2) * view.s;
@@ -1782,6 +1886,10 @@ export function openEditor(root, docId, startPage) {
   const grouped = (i) => !solo(i) && i.type !== 'tape';
 
   function tapSelect(point) {
+    if (cropping) {
+      finishCrop(false);
+      return;
+    }
     const slot = slotAt(point);
     const had = selection.size || words;
     words = null;
@@ -1880,6 +1988,7 @@ export function openEditor(root, docId, startPage) {
   }
 
   function grabSelection(e) {
+    if (cropping) return grabCrop(e);
     const slot = selection.size && slotOf(selectionPage);
     if (!slot || !selected().length || selected().every((i) => i.type === 'mark')) return false;
     const [x, y] = toPage(e, slot);
@@ -2219,6 +2328,8 @@ export function openEditor(root, docId, startPage) {
       for (const each of coalesced.length ? coalesced : [e]) if (isNew(each)) addPoint(sample(each, gesture.slot));
       armHold(e);
       drawLive();
+    } else if (gesture.type === 'crop') {
+      moveCrop(toPage(e, gesture.slot));
     } else if (gesture.type === 'lasso') {
       const [x, y] = toPage(e, gesture.slot);
       const end = gesture.pts.at(-1);
@@ -2296,6 +2407,11 @@ export function openEditor(root, docId, startPage) {
         preview = null;
         commit(changes);
       } else if (!gesture.moved && e.timeStamp - gesture.time < 450 && gesture.items[0].type === 'audio') toggleSound(gesture.items[0]);
+    } else if (gesture.type === 'crop') {
+      gesture = null;
+      renderOptions();
+      draw();
+      return;
     } else if (gesture.type === 'tap') startText(gesture.slot, gesture.point);
     else if (gesture.type === 'drop') drop(gesture);
     else if (gesture.type === 'mark') finishMark(gesture);
@@ -2342,6 +2458,7 @@ export function openEditor(root, docId, startPage) {
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (e.code === 'Space') spaceDown = true;
+    if (e.key === 'Escape' && cropping) { finishCrop(false); return; }
     if (mod && key === 'z') {
       e.preventDefault();
       (e.shiftKey ? redoButton : undoButton).click();

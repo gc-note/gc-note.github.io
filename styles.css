@@ -460,3 +460,8 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .sel-pop .row { display: flex; align-items: center; gap: 8px; }
 .sel-bar button.danger { color: #dc2626; }
 .sel-bar button.more { padding: 7px 8px; font-size: 18px; line-height: 1; }
+.sel-bar.stack { flex-direction: column; align-items: stretch; gap: 0; padding: 4px; }
+.sel-bar.stack button { justify-content: flex-start; padding: 10px 14px; }
+.sel-bar.stack button + button { border-left: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.sel-bar.stack button.more { justify-content: center; }
+.sel-bar button.strong { font-weight: 600; color: var(--blue); }
