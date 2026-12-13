@@ -1,12 +1,15 @@
-import * as pdfjs from '../vendor/pdf.min.mjs';
 import { getBlob } from './sync.js';
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
+let engine;
+const pdfjs = () => engine ??= import('../vendor/pdf.min.mjs').then((lib) => {
+  lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
+  return lib;
+});
 
 const docs = new Map();
 
-export function openData(data) {
-  return pdfjs.getDocument({
+export async function openData(data) {
+  return (await pdfjs()).getDocument({
     data,
     cMapUrl: new URL('../vendor/cmaps/', import.meta.url).href,
     cMapPacked: true,

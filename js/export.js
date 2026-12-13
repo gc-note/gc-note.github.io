@@ -1,4 +1,4 @@
-import { PDFDocument } from '../vendor/pdf-lib.esm.min.js';
+const pdfLib = () => import('../vendor/pdf-lib.esm.min.js');
 import * as store from './store.js';
 import * as pdf from './pdf.js';
 import { getBlob } from './sync.js';
@@ -41,6 +41,7 @@ export async function pageCanvas(page, scale = 2) {
 }
 
 export async function buildPdf(docId) {
+  const { PDFDocument } = await pdfLib();
   const out = await PDFDocument.create();
   const sources = new Map();
   for (const page of pagesOf(docId)) {
@@ -71,6 +72,7 @@ export async function buildPdf(docId) {
 }
 
 async function buildTextPdf(doc) {
+  const { PDFDocument } = await pdfLib();
   const out = await PDFDocument.create();
   const measure = makeCanvas(1, 1, 1).ctx;
   measure.font = `12px ${FONT}`;

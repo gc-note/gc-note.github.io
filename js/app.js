@@ -2,8 +2,6 @@ import * as auth from './auth.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { openLibrary, markOpened } from './library.js';
-import { openEditor } from './editor.js';
-import { openTextDoc } from './textdoc.js';
 import { el, toast } from './util.js';
 import { recoverRecordings } from './audio.js';
 
@@ -21,6 +19,7 @@ function route() {
   if (!docId) {
     localStorage.removeItem('gn.last');
     close = openLibrary(root, user, leave);
+    (window.requestIdleCallback ?? setTimeout)(() => import('./editor.js').catch(() => {}));
     return;
   }
   const doc = store.get(docId);
@@ -32,7 +31,13 @@ function route() {
   else {
     markOpened(docId);
     localStorage.setItem('gn.last', docId);
-    close = doc.type === 'text' ? openTextDoc(root, docId) : openEditor(root, docId, pageId);
+    let live = true;
+    let stop;
+    (doc.type === 'text'
+      ? import('./textdoc.js').then((m) => () => m.openTextDoc(root, docId))
+      : import('./editor.js').then((m) => () => m.openEditor(root, docId, pageId))
+    ).then((start) => { if (live) stop = start(); });
+    close = () => { live = false; stop?.(); };
   }
 }
 
