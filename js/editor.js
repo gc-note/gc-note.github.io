@@ -10,6 +10,7 @@ import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
 import { openHelp } from './help.js';
 import { watchTopTap } from './topscroll.js';
+import { lassoTargets } from './lasso.js';
 import { initHud, hudSwitch } from './perfhud.js';
 import { scribbleEnabled, scribbleSwitch, scribbleTargets } from './scribble.js';
 import { HOLD, recognize, snapEnabled, snapSwitch } from './shapesnap.js';
@@ -23,7 +24,7 @@ import { configured, stale, renew } from './auth.js';
 import * as pdftext from './pdftext.js';
 import { tabStrip, rememberPage } from './tabs.js';
 
-const TOOLS = [['pen', 'Pen'], ['hl', 'Highlighter'], ['eraser', 'Eraser'], ['shape', 'Shapes'], ['text', 'Text Box'], ['tape', 'Masking Tape']];
+const TOOLS = [['pen', 'Pen'], ['hl', 'Highlighter'], ['eraser', 'Eraser'], ['lasso', 'Lasso'], ['shape', 'Shapes'], ['text', 'Text Box'], ['tape', 'Masking Tape']];
 const PEN_COLORS = ['#111827', '#dc2626', '#2563eb', '#9333ea', '#16a34a'];
 const HL_COLORS = ['#facc15', '#f472b6', '#a3e635', '#38bdf8', '#fb923c'];
 const TINTED = { pen: 'color', hl: 'hlColor', 'mark-hl': 'markColor', tape: 'tape' };
@@ -1290,6 +1291,18 @@ export function openEditor(root, docId, startPage) {
       else drawItem(ctx, item);
       ctx.restore();
     }
+    if (gesture?.type === 'lasso' && gesture.pts.length > 1) {
+      ctx.save();
+      ctx.translate(gesture.slot.x, gesture.slot.y);
+      ctx.beginPath();
+      gesture.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.fillStyle = 'rgba(37, 99, 235, .08)';
+      ctx.fill();
+      ctx.setLineDash([6 / view.s, 4 / view.s]);
+      ctx.lineWidth = 1.6 / view.s;
+      ctx.stroke();
+      ctx.restore();
+    }
     if (gesture?.type === 'erase') {
       ctx.beginPath();
       ctx.arc(gesture.at[0], gesture.at[1], gesture.radius, 0, Math.PI * 2);
@@ -1793,6 +1806,7 @@ export function openEditor(root, docId, startPage) {
     if (!slot) return false;
     const [x, y] = [point[0] - slot.x, point[1] - slot.y].map(round);
     if (tool === 'text') gesture = { type: 'tap', id: e.pointerId, slot, point: [x, y] };
+    else if (tool === 'lasso') gesture = { type: 'lasso', id: e.pointerId, slot, pts: [[x, y]] };
     else if (tool === 'tape') {
       gesture = { type: 'shape', id: e.pointerId, slot, item: newItem({ type: 'tape', ...tapeSkin(), size: prefs.tapeSize, x1: x, y1: y, x2: x, y2: y }, slot.page.id) };
     } else if (tool === 'shape') {
@@ -2022,6 +2036,11 @@ export function openEditor(root, docId, startPage) {
       for (const each of coalesced.length ? coalesced : [e]) if (isNew(each)) addPoint(sample(each, gesture.slot));
       armHold(e);
       drawLive();
+    } else if (gesture.type === 'lasso') {
+      const [x, y] = toPage(e, gesture.slot);
+      const end = gesture.pts.at(-1);
+      if (dist(end[0], end[1], x, y) > 2 / view.s) gesture.pts.push([round(x), round(y)]);
+      drawLive();
     } else if (gesture.type === 'shape') {
       const [x, y] = toPage(e, gesture.slot);
       const { anchor } = gesture;
@@ -2069,6 +2088,13 @@ export function openEditor(root, docId, startPage) {
         if (gesture.item.tool === 'pen') gesture.item.pts = smoothStroke(gesture.item.pts, view.s);
         commit([gesture.item]);
       }
+    } else if (gesture.type === 'lasso') {
+      const { slot, pts } = gesture;
+      gesture = null;
+      const found = lassoTargets(pts, items(slot.page.id));
+      if (found.length) select(found, slot.page.id);
+      else draw();
+      return;
     } else if (gesture.type === 'shape') {
       const { x1, y1, x2, y2 } = gesture.item;
       if (gesture.item.type === 'tape') {
