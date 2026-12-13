@@ -1,4 +1,4 @@
-import { el, icon } from './util.js';
+import { el, icon, placeAt } from './util.js';
 
 const KEY = 'gn.display';
 
@@ -44,9 +44,7 @@ export function displayPopup(anchor, onChange) {
     el('label', { class: 'switch-row' }, el('span', {}, 'Keep iPad Awake'), awake));
   const layer = el('div', { class: 'menu-layer', onclick: (e) => { if (e.target === layer) close(); } }, panel);
   document.body.append(layer);
-  const box = anchor.getBoundingClientRect();
-  panel.style.top = `${box.bottom + 6}px`;
-  panel.style.left = `${Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, box.right - panel.offsetWidth))}px`;
+  placeAt(panel, anchor.getBoundingClientRect());
   addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }, { signal: abort.signal });
   addEventListener('hashchange', close, { signal: abort.signal });
 }

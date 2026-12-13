@@ -106,6 +106,12 @@ export function dropdown(anchor, options) {
   });
 }
 
+export function placeAt(panel, box) {
+  const below = box.bottom + 6;
+  panel.style.top = `${below + panel.offsetHeight <= innerHeight - 8 ? below : Math.max(8, box.top - panel.offsetHeight - 6)}px`;
+  panel.style.left = `${Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, box.right - panel.offsetWidth))}px`;
+}
+
 export function popover(anchor, className, ...children) {
   const abort = new AbortController();
   const close = () => {
@@ -115,9 +121,7 @@ export function popover(anchor, className, ...children) {
   const panel = el('div', { class: `menu ${className}` }, ...children);
   const layer = el('div', { class: 'menu-layer', onclick: (e) => { if (e.target === layer) close(); } }, panel);
   document.body.append(layer);
-  const box = anchor.getBoundingClientRect();
-  panel.style.top = `${box.bottom + 6}px`;
-  panel.style.left = `${Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, box.right - panel.offsetWidth))}px`;
+  placeAt(panel, anchor.getBoundingClientRect());
   addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }, { signal: abort.signal });
   addEventListener('hashchange', close, { signal: abort.signal });
   addEventListener('resize', close, { signal: abort.signal });

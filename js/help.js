@@ -1,4 +1,4 @@
-import { el } from './util.js';
+import { el, placeAt } from './util.js';
 
 const PAGE = '<rect x="20" y="8" width="200" height="104" rx="8" fill="#fff" stroke="#c9d8ec"/>';
 const svg = (body) => `<svg viewBox="0 0 240 120" aria-hidden="true">${body}</svg>`;
@@ -96,10 +96,8 @@ export function openHelp(anchor) {
     el('div', { class: 'help-foot' }, back, dots, next));
   const layer = el('div', { class: 'menu-layer', onclick: (e) => { if (e.target === layer) close(); } }, panel);
   document.body.append(layer);
-  const box = anchor.getBoundingClientRect();
-  panel.style.top = `${box.bottom + 6}px`;
-  panel.style.left = `${Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, box.right - panel.offsetWidth))}px`;
   go(0);
+  placeAt(panel, anchor.getBoundingClientRect());
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') close();
     else if (e.key === 'ArrowRight') go(at + 1);

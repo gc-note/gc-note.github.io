@@ -9,6 +9,7 @@ import { memoPopup, linkPopup, translatePopup, webAddress } from './popups.js';
 import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
 import { openHelp } from './help.js';
+import { watchTopTap } from './topscroll.js';
 import { HOLD, recognize, snapEnabled, snapSwitch } from './shapesnap.js';
 import { smoothStroke, smoothingControl } from './smooth.js';
 import { bounds, hits, densify, dist, transform, cluster } from './geometry.js';
@@ -545,13 +546,17 @@ export function openEditor(root, docId, startPage) {
       toast('That page no longer exists');
       return;
     }
+    leap(item.to, 3000);
+  }
+
+  function leap(pageId, hold) {
     const origin = slotOf(page.id);
     const from = { page: page.id, x: view.x + origin.x * view.s, y: view.y + origin.y * view.s, s: view.s };
     backButton.textContent = `Back to p.${pageNumber(from.page)}`;
-    goTo(item.to);
+    goTo(pageId);
     backButton.hidden = false;
     clearTimeout(backTimer);
-    backTimer = setTimeout(() => { backButton.hidden = true; }, 3000);
+    backTimer = setTimeout(() => { backButton.hidden = true; }, hold);
     backButton.onclick = () => {
       backButton.hidden = true;
       const slot = slotOf(from.page);
@@ -563,6 +568,16 @@ export function openEditor(root, docId, startPage) {
       setCurrent(slot.page);
       moved();
     };
+  }
+
+  function topTap() {
+    if (isBoard || !page || textEditor || gesture) return;
+    const first = pagesOf(docId)[0];
+    const slot = first && slotOf(first.id);
+    if (!slot) return;
+    if (page.id === first.id && view.y + slot.y * view.s > -40) return;
+    stopMomentum();
+    leap(first.id, 8000);
   }
 
   function drop(g) {
@@ -2614,6 +2629,7 @@ export function openEditor(root, docId, startPage) {
   setMode(mode);
   updateBookmark();
   applyDisplay();
+  if (!isBoard) watchTopTap(topTap, signal);
   if (!page) toast('Syncing pages');
 
   return () => {
