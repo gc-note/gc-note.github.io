@@ -24,10 +24,10 @@ export function debounce(fn, ms) {
   };
 }
 
-export function toast(message) {
+export function toast(message, ms = 3200) {
   const node = el('div', { class: 'toast' }, message);
   document.body.append(node);
-  setTimeout(() => node.remove(), 3200);
+  setTimeout(() => node.remove(), ms);
 }
 
 export function openDialog(title, body, actions) {

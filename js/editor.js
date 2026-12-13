@@ -75,6 +75,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   let momentum = 0;
   let buttonPointer = '';
   let popOpen = false;
+  let lastInk = 'pen';
   const revealed = new Set();
   const tapes = createTapes({
     revealed,
@@ -1789,6 +1790,7 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function renderOptions() {
     const { tool } = prefs;
+    if (tool === 'pen' || tool === 'hl') lastInk = tool;
     if (tool) setFocus(false);
     if (compact) {
       if (tool === 'pen' || tool === 'hl') pen = tool;
@@ -2264,6 +2266,22 @@ export function openEditor(root, docId, startPage, memo = null) {
     return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: dist(a.x, a.y, b.x, b.y) || 1 };
   };
 
+  function swapEraser() {
+    if (locked || textEditor) return;
+    const { tool } = prefs;
+    let next;
+    if (tool === 'pen' || tool === 'hl') next = 'eraser';
+    else if (tool === 'eraser') next = lastInk;
+    else return;
+    prefs.tool = next;
+    savePrefs();
+    popOpen = false;
+    renderOptions();
+    draw();
+    for (const old of document.querySelectorAll('.toast')) old.remove();
+    toast(next === 'eraser' ? 'Eraser' : next === 'hl' ? 'Highlighter' : 'Pen', 900);
+  }
+
   function stopMomentum() {
     const running = momentum !== 0;
     cancelAnimationFrame(momentum);
@@ -2328,7 +2346,8 @@ export function openEditor(root, docId, startPage, memo = null) {
     live.setPointerCapture(e.pointerId);
     if (touch && touchList().length === 2) {
       cancelGesture();
-      gesture = { type: 'pinch', ...pinchState() };
+      const start = pinchState();
+      gesture = { type: 'pinch', ...start, t0: performance.now(), d0: start.d, cx0: start.cx, cy0: start.cy, moved: false };
       return;
     }
     if (gesture) return;
@@ -2404,6 +2423,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (gesture.type === 'pinch') {
       if (touchList().length < 2) return;
       const next = pinchState();
+      if (Math.abs(next.d - gesture.d0) > 14 || dist(next.cx, next.cy, gesture.cx0, gesture.cy0) > 16) gesture.moved = true;
       view.x += next.cx - gesture.cx;
       view.y += next.cy - gesture.cy;
       zoomAt(next.cx, next.cy, next.d / gesture.d);
@@ -2483,8 +2503,10 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (!pointers.delete(e.pointerId) || !gesture) return;
     if (gesture.type === 'pinch') {
       if (touchList().length < 2) {
+        const tapped = !cancelled && !gesture.moved && performance.now() - gesture.t0 < 280;
         gesture = null;
-        snapToFit();
+        if (tapped) swapEraser();
+        else snapToFit();
       }
       return;
     }
