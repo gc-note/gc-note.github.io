@@ -2,16 +2,64 @@ import { corners } from './render.js';
 import { el, icon } from './util.js';
 
 const KEY = 'gn.smoothing';
-const LEVELS = { off: null, low: { sigma: 2.5, limit: 1.2 }, medium: { sigma: 5, limit: 2.5 }, high: { sigma: 9, limit: 4.5 } };
+const LEVELS = { off: null, low: { sigma: 2.5, limit: 1.2, hook: 6 }, medium: { sigma: 5, limit: 2.5, hook: 9 }, high: { sigma: 9, limit: 4.5, hook: 12 } };
+const HOOK_MIN = 0.5;
+const HOOK_PULL = 0.85;
+const STRAIGHT = 0.96;
 const SHORT = 14;
 const CORNER_REACH = 6;
 const STEPS = 8;
 
 export const smoothingLevel = () => (localStorage.getItem(KEY) in LEVELS ? localStorage.getItem(KEY) : 'low');
 
+function straightenTail(pts, reach) {
+  const n = pts.length;
+  if (n < 6) return pts;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let j = n - 1;
+  let run = 0;
+  while (j > 0 && run < reach) {
+    run += dist(pts[j], pts[j - 1]);
+    j--;
+  }
+  if (j < 3 || run < reach * 0.6) return pts;
+  let k = j;
+  let body = 0;
+  while (k > 0 && body < reach * 3) {
+    body += dist(pts[k], pts[k - 1]);
+    k--;
+  }
+  if (body < reach * 2.5) return pts;
+  const chord = dist(pts[j], pts[k]);
+  if (chord / body < STRAIGHT) return pts;
+  const bx = (pts[j][0] - pts[k][0]) / chord;
+  const by = (pts[j][1] - pts[k][1]) / chord;
+  const tx = pts[n - 1][0] - pts[j][0];
+  const ty = pts[n - 1][1] - pts[j][1];
+  const tl = Math.hypot(tx, ty);
+  if (tl < reach * 0.25) return pts;
+  const turn = Math.acos(Math.max(-1, Math.min(1, (bx * tx + by * ty) / tl)));
+  if (turn < HOOK_MIN) return pts;
+  const out = pts.slice();
+  let along = 0;
+  for (let i = j + 1; i < n; i++) {
+    along += dist(pts[i], pts[i - 1]);
+    const gx = pts[j][0] + bx * along;
+    const gy = pts[j][1] + by * along;
+    out[i] = [Math.round((pts[i][0] + (gx - pts[i][0]) * HOOK_PULL) * 100) / 100, Math.round((pts[i][1] + (gy - pts[i][1]) * HOOK_PULL) * 100) / 100, pts[i][2]];
+  }
+  return out;
+}
+
+function straightenHooks(pts, reach) {
+  const end = straightenTail(pts, reach);
+  return straightenTail(end.slice().reverse(), reach).reverse();
+}
+
 export function smoothStroke(pts, scale, level = smoothingLevel()) {
   const preset = LEVELS[level];
   if (!preset || pts.length < 3) return pts;
+  pts = straightenHooks(pts, preset.hook / scale);
   const at = [0];
   for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   if (at.at(-1) * scale < SHORT) return pts;
