@@ -262,7 +262,7 @@ const MOTIFS = {
   dots: ['#fff1f2', '#fb7185'],
   grid: ['#f0f9ff', '#38bdf8'],
   stripe: ['#fefce8', '#facc15'],
-  gingham: ['#e9ebff', '#7c86f5'],
+  gingham: ['#ffffff', '#7c86f5'],
   wave: ['#ecfeff', '#22d3ee']
 };
 
@@ -308,7 +308,7 @@ function paintMotif(ctx, name, length, w) {
     }
   } else if (name === 'gingham') {
     const cell = w / 5;
-    ctx.globalAlpha *= 0.45;
+    ctx.globalAlpha *= 0.42;
     for (let x = left - (left % (cell * 2)); x < length + 8; x += cell * 2) ctx.fillRect(x, top, cell, w);
     for (let j = 0; j < 5; j += 2) ctx.fillRect(left, top + j * cell, span, cell);
   } else {
