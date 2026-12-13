@@ -419,3 +419,4 @@ button.tape-x { position: absolute; top: -7px; right: -7px; width: 18px; height:
 @keyframes r-tap { 0%, 60% { opacity: 0; transform: scale(.3); } 62% { opacity: .9; transform: scale(.5); } 74%, 100% { opacity: 0; transform: scale(1.5); } }
 .r-play { animation: r-play 6s linear infinite; }
 @keyframes r-play { 0%, 68% { opacity: 0; } 72%, 96% { opacity: 1; } 100% { opacity: 0; } }
+.choices .swatch { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--edge); box-shadow: inset 0 0 0 2px #fff; }

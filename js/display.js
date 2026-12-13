@@ -22,14 +22,14 @@ export function displayPopup(anchor, onChange) {
     localStorage.setItem(KEY, JSON.stringify(display));
     onChange(key);
   };
-  const choices = (key, list) => el('div', { class: 'choices' }, list.map(([value, label, name]) => el('button', {
+  const choices = (key, list) => el('div', { class: 'choices' }, list.map(([value, label, name, swatch]) => el('button', {
     class: display[key] === value ? 'on' : '',
     'data-value': value,
     onclick: (e) => {
       set(key, value);
       for (const button of e.currentTarget.parentNode.children) button.classList.toggle('on', button.dataset.value === value);
     }
-  }, name && icon(name), el('span', {}, label))));
+  }, name && icon(name), swatch && el('span', { class: 'swatch', style: `background:${swatch}` }), el('span', {}, label))));
   const awake = el('input', { type: 'checkbox', role: 'switch', checked: display.awake, disabled: !navigator.wakeLock, onchange: (e) => set('awake', e.target.checked) });
   const panel = el('div', { class: 'view-settings', role: 'dialog', 'aria-label': 'View Settings' },
     el('h3', {}, 'View Settings'),
@@ -38,7 +38,7 @@ export function displayPopup(anchor, onChange) {
     el('div', { class: 'brightness' }, icon('bright-low'),
       el('input', { type: 'range', min: '35', max: '100', value: String(display.brightness), 'aria-label': 'Brightness', oninput: (e) => set('brightness', Number(e.target.value)) }),
       icon('bright-high')),
-    choices('theme', [['original', 'Original'], ['warm', 'Warm'], ['dark', 'Dark']]),
+    choices('theme', [['original', 'Day', null, '#ffffff'], ['warm', 'Sepia', null, '#e6d3a3'], ['dark', 'Night', null, '#111111']]),
     el('label', { class: 'switch-row' }, el('span', {}, 'Keep iPad Awake'), awake));
   const layer = el('div', { class: 'menu-layer', onclick: (e) => { if (e.target === layer) close(); } }, panel);
   document.body.append(layer);
