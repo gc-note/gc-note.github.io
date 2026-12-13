@@ -330,16 +330,21 @@ span.avatar { display: grid; place-items: center; background: var(--blue); color
 .menu button .icon { width: 20px; height: 20px; flex-shrink: 0; }
 .editor > .modes { min-height: calc(46px + var(--top)); padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .modes .lead, .modes .extras { bottom: 6px; }
-.tool-bar { padding-top: 6px; padding-bottom: 6px; }
-.tool-bar::before { content: ''; flex: 0 0 124px; }
-.tool-bar .fixed { flex: 0 0 124px; justify-content: flex-end; margin: 0; }
+.tool-bar { padding-top: 4px; padding-bottom: 4px; }
+.tool-bar .icon { width: 23px; height: 23px; }
+.tools button[data-tool], .tool-bar .tools .iconic { padding: 4px 10px; }
+button.dot { width: 24px; height: 24px; }
+.tool-bar::before { content: ''; flex: 0 0 160px; }
+.tool-bar .fixed { flex: 0 0 160px; justify-content: flex-end; margin: 0; }
 .menu, .menu-layer, .editor button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 @media (max-width: 900px) {
   .tool-bar { padding-left: 6px; padding-right: 6px; }
-  .tool-bar::before, .tool-bar .fixed { flex-basis: 104px; }
+  .tool-bar::before, .tool-bar .fixed { flex-basis: 128px; }
+  .tool-bar .fixed .iconic { padding: 4px 6px; }
+  .tool-bar .fixed { gap: 0; }
   .tool-bar .fixed .divider { margin: 0 4px; }
   .tool-bar .tools { gap: 2px; }
-  .tools button[data-tool], .tool-bar .tools .iconic { padding: 5px 8px; }
+  .tools button[data-tool], .tool-bar .tools .iconic { padding: 4px 7px; }
 }
 .folder-card .cover .page { display: flex; align-items: center; justify-content: center; width: 100%; }
 .folder-card .cover .icon { width: 96px; height: 96px; }

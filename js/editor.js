@@ -10,6 +10,7 @@ import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
 import { openHelp } from './help.js';
 import { watchTopTap } from './topscroll.js';
+import { scribbleEnabled, scribbleSwitch, scribbleTargets } from './scribble.js';
 import { HOLD, recognize, snapEnabled, snapSwitch } from './shapesnap.js';
 import { smoothStroke, smoothingControl } from './smooth.js';
 import { bounds, hits, densify, dist, transform, cluster } from './geometry.js';
@@ -162,28 +163,7 @@ export function openEditor(root, docId, startPage) {
     iconButton('photo', 'Photo', addImage));
   const recordButton = iconButton('record', 'Record', toggleRecording);
   const redoButton = iconButton('redo', 'Redo', () => history(redoStack, undoStack, 'after'));
-  let undoHold = 0;
-  let undoHeld = false;
-  const undoButton = el('button', {
-    class: 'iconic', 'aria-label': 'Undo', title: 'Undo',
-    onpointerdown: () => {
-      undoHeld = false;
-      clearTimeout(undoHold);
-      undoHold = setTimeout(() => {
-        undoHeld = true;
-        const close = popover(undoButton, 'history-menu',
-          el('button', { disabled: !undoStack.length, onclick: () => { close(); history(undoStack, redoStack, 'before'); } }, icon('undo'), 'Undo'),
-          el('button', { disabled: !redoStack.length, onclick: () => { close(); history(redoStack, undoStack, 'after'); } }, icon('redo'), 'Redo'));
-      }, 450);
-    },
-    onpointerup: () => clearTimeout(undoHold),
-    onpointerleave: () => clearTimeout(undoHold),
-    oncontextmenu: (e) => e.preventDefault(),
-    onclick: () => {
-      if (!undoHeld) history(undoStack, redoStack, 'before');
-      undoHeld = false;
-    }
-  }, icon('undo'));
+  const undoButton = iconButton('undo', 'Undo', () => history(undoStack, redoStack, 'before'));
   const bare = (name, label, onclick) => el('button', { class: 'bare', 'aria-label': label, title: label, onclick }, icon(name));
   const pageTools = el('div', { class: 'tools' },
     iconButton('page-add', 'Add Page', addMenu),
@@ -228,7 +208,7 @@ export function openEditor(root, docId, startPage) {
   root.replaceChildren(el('div', { class: 'editor' },
     modes,
     el('div', { class: 'bar sub tool-bar' }, toolbar, pageTools,
-      el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton)),
+      el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton, redoButton)),
     tabs.node,
     el('div', { class: 'body' }, side, stage, el('aside', { class: 'side right', hidden: true })),
     el('div', { class: 'dimmer' })
@@ -577,7 +557,7 @@ export function openEditor(root, docId, startPage) {
     if (!slot) return;
     if (page.id === first.id && view.y + slot.y * view.s > -40) return;
     stopMomentum();
-    leap(first.id, 8000);
+    leap(first.id, 5000);
   }
 
   function drop(g) {
@@ -2072,8 +2052,12 @@ export function openEditor(root, docId, startPage) {
       const [x, y] = toPage(e, gesture.slot);
       const end = gesture.item.pts.at(-1);
       if (dist(end[0], end[1], x, y) > 0) gesture.item.pts.push([round(x), round(y), end[2]]);
-      if (gesture.item.tool === 'pen') gesture.item.pts = smoothStroke(gesture.item.pts, view.s);
-      commit([gesture.item]);
+      const wiped = gesture.item.tool === 'pen' && scribbleEnabled() ? scribbleTargets(gesture.item.pts, items(gesture.slot.page.id)) : [];
+      if (wiped.length) commit(wiped.map((i) => tombstone(i.id)));
+      else {
+        if (gesture.item.tool === 'pen') gesture.item.pts = smoothStroke(gesture.item.pts, view.s);
+        commit([gesture.item]);
+      }
     } else if (gesture.type === 'shape') {
       const { x1, y1, x2, y2 } = gesture.item;
       if (gesture.item.type === 'tape') {
@@ -2325,7 +2309,7 @@ export function openEditor(root, docId, startPage) {
       row('export-png', 'Export page as PNG', () => runExport('png')),
       row('recordings', 'Recordings', () => togglePanel('recordings')),
       el('hr', {}),
-      smoothingControl(), snapSwitch(), pencilSwitch(),
+      smoothingControl(), snapSwitch(), scribbleSwitch(), pencilSwitch(),
       el('hr', {}),
       el('button', { onclick: () => { close(); openHelp(anchor); } }, icon('help'), 'Help'));
   }
