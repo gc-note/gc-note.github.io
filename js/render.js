@@ -168,6 +168,7 @@ export function drawStroke(ctx, item, changing = false) {
       ctx.stroke(run.path);
     }
   } else {
+    ctx.globalCompositeOperation = 'multiply';
     ctx.globalAlpha *= item.alpha ?? 0.35;
     ctx.lineWidth = size;
     ctx.beginPath();
@@ -220,7 +221,10 @@ export const MARK_COLORS = { hl: '#e5ff00', ul: '#ef4444', st: '#ef4444' };
 function drawMark(ctx, { style, rects, color }) {
   ctx.save();
   ctx.fillStyle = color ?? MARK_COLORS[style];
-  if (style === 'hl') ctx.globalAlpha *= 0.42;
+  if (style === 'hl') {
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha *= 0.42;
+  }
   for (const [x0, y0, x1, y1] of rects) {
     const h = y1 - y0;
     const line = Math.max(1, h * 0.09);

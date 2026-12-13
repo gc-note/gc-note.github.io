@@ -1311,6 +1311,7 @@ export function openEditor(root, docId, startPage) {
     liveFrame = 0;
     const covered = paintPhotos();
     const ctx = prepare(live);
+    live.style.mixBlendMode = (gesture?.type === 'draw' && gesture.item.tool === 'hl') || (gesture?.type === 'mark' && gesture.tool === 'mark-hl') ? 'multiply' : '';
     ctx.lineWidth = 1.2 / view.s;
     ctx.strokeStyle = '#2563eb';
     if (gesture?.type === 'draw' || gesture?.type === 'shape') {

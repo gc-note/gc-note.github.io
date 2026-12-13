@@ -1,9 +1,25 @@
-import { el, icon } from './util.js';
-import { FEEDBACK, copyFeedback } from './account.js';
+import { el } from './util.js';
 
 const PAGE = '<rect x="20" y="8" width="200" height="104" rx="8" fill="#fff" stroke="#c9d8ec"/>';
 const svg = (body) => `<svg viewBox="0 0 240 120" aria-hidden="true">${body}</svg>`;
 const lines = (y, widths) => widths.map((w, i) => `<rect x="40" y="${y + i * 16}" width="${w}" height="7" rx="3.5" fill="#d7e1ef"/>`).join('');
+
+const A_NEAT = [[[92, 96], [120, 28], [148, 96]], [[103, 74], [137, 74]]];
+const A_MESSY = [[[84, 100], [100, 52], [114, 24], [128, 38], [140, 70], [156, 92]], [[96, 80], [112, 66], [128, 82], [144, 70]]];
+const along = (pts, n) => {
+  const out = [];
+  const segs = pts.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * segs;
+    const k = Math.min(segs - 1, Math.floor(t));
+    const f = t - k;
+    out.push([pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f]);
+  }
+  return out;
+};
+const letter = (strokes, n) => strokes.map((pts) => along(pts, n).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')).join(' ');
+const NEAT_D = letter(A_NEAT, 10);
+const MESSY_D = letter(A_MESSY, 10);
 
 const SLIDES = [
   {
@@ -18,13 +34,8 @@ const SLIDES = [
   },
   {
     title: 'Handwriting Smoothing',
-    text: 'Evens out shaky strokes so your notes look neat. Choose Low, Medium or High in the More menu.',
-    art: svg(`${PAGE}<path d="M40 70 C 50 36,62 104,82 62 S 112 34,122 92 S 152 36,162 86 S 192 46,200 70" fill="none" stroke="#12284c" stroke-width="3.5" stroke-linecap="round"><animate attributeName="d" dur="3.6s" repeatCount="indefinite" calcMode="linear" keyTimes="0;.4;.6;1" values="M40 70 C 50 36,62 104,82 62 S 112 34,122 92 S 152 36,162 86 S 192 46,200 70;M40 70 C 50 36,62 104,82 62 S 112 34,122 92 S 152 36,162 86 S 192 46,200 70;M40 70 C 62 52,76 52,92 64 S 116 84,130 68 S 160 56,176 68 S 194 76,200 70;M40 70 C 62 52,76 52,92 64 S 116 84,130 68 S 160 56,176 68 S 194 76,200 70"/></path>`)
-  },
-  {
-    title: 'Shapes and text',
-    text: 'Add shapes and text boxes from the toolbar. Select an item to move, resize or change its color.',
-    art: svg(`${PAGE}<rect x="42" y="30" width="62" height="46" rx="4" fill="#dcecfd" stroke="#1668d9" stroke-width="3"/><circle cx="150" cy="54" r="24" fill="none" stroke="#12284c" stroke-width="3"/><text x="40" y="100" font-size="17" font-weight="600" fill="#12284c">Aa  Notes</text><rect class="h-select" x="34" y="22" width="76" height="62" rx="4" fill="none" stroke="#1668d9" stroke-width="1.6" stroke-dasharray="5 4"/>`)
+    text: 'Turns shaky strokes into neat ones, so even a rushed letter comes out clean. Choose Low, Medium or High in the More menu.',
+    art: svg(`${PAGE}<path d="${MESSY_D}" fill="none" stroke="#12284c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" dur="4s" repeatCount="indefinite" calcMode="linear" keyTimes="0;.4;.6;1" values="${MESSY_D};${MESSY_D};${NEAT_D};${NEAT_D}"/></path>`)
   },
   {
     title: 'Masking Tape',
@@ -32,31 +43,15 @@ const SLIDES = [
     art: svg(`${PAGE}${lines(30, [150, 120, 140])}<g class="h-tape"><rect x="36" y="50" width="108" height="20" fill="#fda4af"/><path d="M36 50 l-4 5 4 5 -4 5 4 5 M144 50 l4 5 -4 5 4 5 -4 5" fill="none" stroke="#fda4af" stroke-width="3"/></g>`)
   },
   {
-    title: 'Highlight, copy and translate',
-    text: 'On a PDF, select words to copy them, highlight, underline, strike through or translate. Pick the highlight color from the swatches.',
-    art: svg(`${PAGE}<rect class="h-mark" x="38" y="43" width="110" height="14" rx="3" fill="#facc15" opacity=".7"/>${lines(30, [150, 120, 140])}<rect x="40" y="94" width="120" height="3" rx="1.5" fill="#1668d9"/>`)
-  },
-  {
     title: 'Record while you write',
-    text: 'Tap Record to capture a lecture. Later, tap ink you wrote at that moment and choose Play Recording to hear what was said. Open Recordings in the More menu to manage them.',
-    art: svg(`<circle class="h-rec" cx="70" cy="60" r="18" fill="#dc2626"/>${[0, 1, 2, 3, 4, 5].map((i) => `<rect class="h-bar" style="animation-delay:${i * 0.16}s" x="${112 + i * 16}" y="40" width="8" height="40" rx="4" fill="#1668d9"/>`).join('')}`)
-  },
-  {
-    title: 'Organize your files',
-    text: 'Group notes in folders, and folders inside folders. Use the More button on a file or folder to rename, move or delete it. Deleted files wait in Trash.',
-    art: svg(`<path d="M30 34 h44 l10 12 h78 a6 6 0 0 1 6 6 v52 a6 6 0 0 1 -6 6 h-132 a6 6 0 0 1 -6 -6 v-64 a6 6 0 0 1 6 -6z" fill="#dcecfd" stroke="#1668d9" stroke-width="3" stroke-linejoin="round"/><g class="h-inner"><path d="M82 66 h26 l6 8 h36 a4 4 0 0 1 4 4 v22 a4 4 0 0 1 -4 4 h-68 a4 4 0 0 1 -4 -4 v-30 a4 4 0 0 1 4 -4z" fill="#fff" stroke="#12284c" stroke-width="2.5" stroke-linejoin="round"/></g>`)
+    text: 'Tap Record and write while you listen. Afterwards, tap any ink you wrote and choose Play Recording to hear it from that moment. Manage recordings in the More menu.',
+    art: svg(`${PAGE}<path class="r-line r-1" pathLength="1" d="M40 42 C 56 26,66 58,82 40 S 108 30,124 44 S 150 52,166 40 S 186 38,198 44" fill="none" stroke="#12284c" stroke-width="3" stroke-linecap="round"/><path class="r-line r-2" pathLength="1" d="M40 66 C 54 52,70 82,86 64 S 112 56,128 68 S 156 76,172 64 S 190 62,200 68" fill="none" stroke="#12284c" stroke-width="3" stroke-linecap="round"/><path class="r-line r-3" pathLength="1" d="M40 90 C 58 76,70 102,90 88 S 118 80,136 92 S 160 98,180 88" fill="none" stroke="#12284c" stroke-width="3" stroke-linecap="round"/><g class="r-rec"><circle class="h-rec" cx="36" cy="22" r="6" fill="#dc2626"/><text x="48" y="26" font-size="11" font-weight="600" fill="#dc2626">REC</text></g><circle class="r-tap" cx="110" cy="64" r="16" fill="none" stroke="#1668d9" stroke-width="3"/><g class="r-play"><rect x="160" y="14" width="52" height="24" rx="12" fill="#1668d9"/><path d="M173 21 v10 l8 -5z" fill="#fff"/>${[0, 1, 2].map((i) => `<rect class="h-bar" style="animation-delay:${i * 0.2}s" x="${187 + i * 7}" y="20" width="4" height="12" rx="2" fill="#fff"/>`).join('')}</g>`)
   },
   {
     title: 'Your notes live in your Drive',
     text: 'Everything is saved in your own Google Drive, in a folder named G-Note. You can keep writing offline. G-Note syncs when you are back online.',
     art: svg(`<path d="M78 92 h86 a24 24 0 0 0 2 -48 a34 34 0 0 0 -64 -8 a28 28 0 0 0 -24 56z" fill="#dcecfd" stroke="#1668d9" stroke-width="3" stroke-linejoin="round"/><g class="h-sync"><path d="M120 82 v-24 m-10 10 l10 -12 l10 12" fill="none" stroke="#12284c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>`)
-  },
-  {
-    title: 'Questions or bugs?',
-    text: 'Tell us what went wrong or what you would like to see. Chat with the developer on KakaoTalk.',
-    chat: true
-  }
-];
+  }];
 
 export function openHelp(anchor) {
   const abort = new AbortController();
@@ -68,24 +63,19 @@ export function openHelp(anchor) {
   const art = el('div', { class: 'help-art' });
   const title = el('h3', {});
   const text = el('p', {});
-  const actions = el('div', { class: 'help-actions' },
-    el('a', { href: FEEDBACK, target: '_blank', rel: 'noopener noreferrer' }, icon('chat'), 'Open Chat'),
-    el('button', { onclick: copyFeedback }, 'Copy Link'));
   const dots = el('div', { class: 'help-dots', role: 'tablist' }, SLIDES.map((slide, i) => el('button', {
     class: 'bare', role: 'tab', 'aria-label': slide.title, onclick: () => go(i)
   })));
   const back = el('button', { class: 'help-step', 'aria-label': 'Previous', title: 'Previous', onclick: () => go(at - 1) }, '‹');
   const next = el('button', { class: 'help-step', 'aria-label': 'Next', title: 'Next', onclick: () => go(at + 1) }, '›');
-  const slide = el('div', { class: 'help-slide', 'aria-live': 'polite' }, art, title, text, actions);
+  const slide = el('div', { class: 'help-slide', 'aria-live': 'polite' }, art, title, text);
 
   function go(to) {
     at = Math.max(0, Math.min(SLIDES.length - 1, to));
     const s = SLIDES[at];
     art.innerHTML = s.art ?? '';
-    if (s.chat) art.replaceChildren(icon('chat'));
     title.textContent = s.title;
     text.textContent = s.text;
-    actions.hidden = !s.chat;
     [...dots.children].forEach((d, i) => { d.classList.toggle('on', i === at); d.setAttribute('aria-selected', String(i === at)); });
     back.disabled = at === 0;
     next.disabled = at === SLIDES.length - 1;
