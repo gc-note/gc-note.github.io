@@ -433,7 +433,7 @@ button.tape-x { position: absolute; top: -7px; right: -7px; width: 18px; height:
 .editor[data-toolbar="bottom"] > .doc-tabs { order: 3; }
 .editor[data-toolbar="bottom"] .options, .editor[data-toolbar="bottom"] .pop { top: auto; bottom: 8px; }
 html { overscroll-behavior: none; }
-.top-spacer { position: absolute; top: 0; left: 0; width: 1px; height: calc(100% + 4px); opacity: 0; pointer-events: none; }
+.top-spacer { position: absolute; top: 0; left: 0; width: 1px; height: calc(100% + 600px); opacity: 0; pointer-events: none; }
 
 .scribble-level { display: flex; align-items: center; gap: 10px; padding: 0 14px 8px 44px; }
 .scribble-level[hidden] { display: none; }

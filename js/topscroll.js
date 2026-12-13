@@ -5,7 +5,9 @@ export function watchTopTap(onTap, signal) {
   document.body.append(spacer);
   let touching = false;
   let timer = 0;
-  const arm = () => { if (scrollY !== 1) scrollTo(0, 1); };
+  const HOME = 300;
+  let moved = 0;
+  const arm = () => { if (Math.abs(scrollY - HOME) > 0.5) scrollTo(0, HOME); };
   const down = () => { touching = true; clearTimeout(timer); };
   const up = () => {
     clearTimeout(timer);
@@ -18,15 +20,16 @@ export function watchTopTap(onTap, signal) {
   let settle = 0;
   addEventListener('scroll', () => {
     if (touching) return;
-    const hit = scrollY < 1;
+    const hit = scrollY < HOME - 100;
+    moved = Date.now();
     clearTimeout(settle);
-    settle = setTimeout(() => { if (!touching) arm(); }, 150);
+    settle = setTimeout(() => { if (!touching) arm(); }, 300);
     if (hit && Date.now() - last > 700) {
       last = Date.now();
       onTap();
     }
   }, { signal });
-  const keep = setInterval(() => { if (!touching) arm(); }, 500);
+  const keep = setInterval(() => { if (!touching && Date.now() - moved > 600) arm(); }, 500);
   arm();
   signal.addEventListener('abort', () => {
     clearTimeout(timer);
