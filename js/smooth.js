@@ -2,55 +2,16 @@ import { corners } from './render.js';
 import { el, icon } from './util.js';
 
 const KEY = 'gn.smoothing';
-const LEVELS = { off: null, low: { sigma: 2.5, limit: 1.2, hook: 8 }, medium: { sigma: 5, limit: 2.5, hook: 11 }, high: { sigma: 9, limit: 4.5, hook: 15 } };
-const HOOK_ANGLE = 0.6;
+const LEVELS = { off: null, low: { sigma: 2.5, limit: 1.2 }, medium: { sigma: 5, limit: 2.5 }, high: { sigma: 9, limit: 4.5 } };
 const SHORT = 14;
 const CORNER_REACH = 6;
 const STEPS = 8;
 
 export const smoothingLevel = () => (localStorage.getItem(KEY) in LEVELS ? localStorage.getItem(KEY) : 'low');
 
-function trimTail(pts, reach) {
-  const n = pts.length;
-  if (n < 5) return pts;
-  const end = pts[n - 1];
-  let j = n - 1;
-  let run = 0;
-  while (j > 0 && run < reach) {
-    run += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
-    j--;
-  }
-  if (j < 2 || run < reach * 0.5) return pts;
-  let k = j;
-  let body = 0;
-  while (k > 0 && body < reach * 2.2) {
-    body += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-    k--;
-  }
-  if (body < reach * 1.6) return pts;
-  const bx = pts[j][0] - pts[k][0];
-  const by = pts[j][1] - pts[k][1];
-  const tx = end[0] - pts[j][0];
-  const ty = end[1] - pts[j][1];
-  const bl = Math.hypot(bx, by);
-  const tl = Math.hypot(tx, ty);
-  if (bl < reach || tl < reach * 0.2) return pts;
-  const turn = Math.acos(Math.max(-1, Math.min(1, (bx * tx + by * ty) / (bl * tl))));
-  if (turn < HOOK_ANGLE) return pts;
-  return pts.slice(0, j + 1);
-}
-
-function trimHooks(pts, reach) {
-  const tail = trimTail(pts, reach);
-  const flipped = trimTail(tail.slice().reverse(), reach);
-  return flipped === tail ? tail : flipped.reverse();
-}
-
 export function smoothStroke(pts, scale, level = smoothingLevel()) {
   const preset = LEVELS[level];
   if (!preset || pts.length < 3) return pts;
-  pts = trimHooks(pts, preset.hook / scale);
-  if (pts.length < 3) return pts;
   const at = [0];
   for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   if (at.at(-1) * scale < SHORT) return pts;
