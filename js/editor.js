@@ -687,6 +687,7 @@ export function openEditor(root, docId, startPage) {
   }
 
   function applyDisplay(key) {
+    editor.dataset.toolbar = display.toolbar;
     if (!isBoard) {
       editor.dataset.theme = display.theme;
       dimmer.style.opacity = String((100 - display.brightness) / 100);

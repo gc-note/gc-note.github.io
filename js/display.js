@@ -6,6 +6,7 @@ export const display = {
   flow: 'vertical',
   fit: 'width',
   theme: 'original',
+  toolbar: 'top',
   brightness: 100,
   awake: false,
   ...JSON.parse(localStorage.getItem(KEY) || '{}')
@@ -38,6 +39,7 @@ export function displayPopup(anchor, onChange) {
     el('div', { class: 'brightness' }, icon('bright-low'),
       el('input', { type: 'range', min: '35', max: '100', value: String(display.brightness), 'aria-label': 'Brightness', oninput: (e) => set('brightness', Number(e.target.value)) }),
       icon('bright-high')),
+    choices('toolbar', [['top', 'Toolbar on Top'], ['bottom', 'Toolbar at Bottom']]),
     choices('theme', [['original', 'Day', null, '#ffffff'], ['warm', 'Sepia', null, '#e6d3a3'], ['dark', 'Night', null, '#111111']]),
     el('label', { class: 'switch-row' }, el('span', {}, 'Keep iPad Awake'), awake));
   const layer = el('div', { class: 'menu-layer', onclick: (e) => { if (e.target === layer) close(); } }, panel);
