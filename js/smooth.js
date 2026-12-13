@@ -1,5 +1,5 @@
 import { corners } from './render.js';
-import { el } from './util.js';
+import { el, icon } from './util.js';
 
 const KEY = 'gn.smoothing';
 const LEVELS = { off: null, low: { sigma: 2.5, limit: 1.2 }, medium: { sigma: 5, limit: 2.5 }, high: { sigma: 9, limit: 4.5 } };
@@ -62,5 +62,5 @@ export function smoothingControl() {
       for (const button of buttons) button.classList.toggle('on', button.textContent.toLowerCase() === level);
     }
   }, level[0].toUpperCase() + level.slice(1)));
-  return el('div', { class: 'smoothing' }, el('span', {}, 'Handwriting Smoothing'), el('div', { class: 'levels' }, buttons));
+  return el('div', { class: 'smoothing' }, el('span', { class: 'with-icon' }, icon('smoothing'), 'Handwriting Smoothing'), el('div', { class: 'levels' }, buttons));
 }

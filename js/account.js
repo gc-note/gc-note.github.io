@@ -3,11 +3,11 @@ import * as store from './store.js';
 import { el, icon, toast, confirmDialog, openDialog } from './util.js';
 
 const PENCIL = 'gn.pencilOnly';
-const FEEDBACK = 'https://open.kakao.com/o/sRBVtF0i';
+export const FEEDBACK = 'https://open.kakao.com/o/sRBVtF0i';
 
 export const pencilOnly = () => localStorage.getItem(PENCIL) === '1';
 
-export const pencilSwitch = () => el('label', { class: 'switch-row' }, el('span', {}, 'Apple Pencil Only', el('small', {}, 'Fingers only scroll and zoom')),
+export const pencilSwitch = () => el('label', { class: 'switch-row' }, el('span', { class: 'with-icon' }, icon('pencil-only'), el('span', {}, 'Apple Pencil Only', el('small', {}, 'Fingers only scroll and zoom'))),
   el('input', { type: 'checkbox', role: 'switch', checked: pencilOnly(), onchange: (e) => localStorage.setItem(PENCIL, e.target.checked ? '1' : '') }));
 
 async function clearCache() {
@@ -36,7 +36,7 @@ async function signOutFlow(user, onSignOut) {
   if (choice) onSignOut(choice === 'erase');
 }
 
-const copyFeedback = () => navigator.clipboard.writeText(FEEDBACK).then(
+export const copyFeedback = () => navigator.clipboard.writeText(FEEDBACK).then(
   () => toast('링크가 복사되었습니다'),
   () => toast(FEEDBACK));
 
@@ -59,7 +59,7 @@ function openMenu(anchor, user, onSignOut) {
     el('a', { href: FEEDBACK, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(close) }, 'Open Chat'),
     el('button', { onclick: then(copyFeedback) }, 'Copy Link'));
   const menu = el('div', { class: 'menu account-menu' },
-    el('button', { disabled: Boolean(user.local), onclick: then(clearCache) }, 'Clear Local Cache'),
+    el('button', { disabled: Boolean(user.local), onclick: then(clearCache) }, icon('clear-cache'), el('span', {}, 'Clear Local Cache')),
     el('button', {
       'aria-expanded': 'false',
       onclick: (e) => {
@@ -67,9 +67,9 @@ function openMenu(anchor, user, onSignOut) {
         e.currentTarget.setAttribute('aria-expanded', String(!contact.hidden));
         place();
       }
-    }, 'Bug Report & Contact', el('small', {}, 'KakaoTalk Open Chat')),
+    }, icon('chat'), el('span', {}, 'Bug Report & Contact', el('small', {}, 'KakaoTalk Open Chat'))),
     contact,
-    el('button', { class: 'danger', onclick: then(() => signOutFlow(user, onSignOut)) }, user.local ? 'Exit Trial Mode' : 'Sign Out'));
+    el('button', { class: 'danger', onclick: then(() => signOutFlow(user, onSignOut)) }, icon('signout'), el('span', {}, user.local ? 'Exit Trial Mode' : 'Sign Out')));
   const layer = el('div', { class: 'menu-layer', onclick: (e) => { if (e.target === layer) close(); } }, menu);
   document.body.append(layer);
   place();

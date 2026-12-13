@@ -4,6 +4,7 @@ import { exportDoc, pdfFile, pageCanvas } from './export.js';
 import { el, ask, confirmDialog, pickFile, toast, debounce, uid, icon, dropdown, checklist, download } from './util.js';
 import { syncBadge } from './status.js';
 import { accountBar } from './account.js';
+import { openHelp } from './help.js';
 
 const TYPES = { notebook: 'PDF', whiteboard: 'Whiteboard', text: 'Text' };
 const SORTS = { created: 'Date Created', name: 'Name', opened: 'Last Opened' };
@@ -422,7 +423,8 @@ export function openLibrary(root, user, onSignOut) {
     el('header', { class: 'bar' },
       el('img', { class: 'brand', src: 'icons/logo.png', alt: 'G-Note' }),
       search,
-      syncBadge(abort.signal)),
+      syncBadge(abort.signal),
+      el('button', { class: 'bare help-button', 'aria-label': 'Help', title: 'Help', onclick: (e) => openHelp(e.currentTarget) }, icon('help'))),
     el('div', { class: 'bar sub' },
       el('button', { class: 'primary', onclick: () => create('notebook') }, icon('new'), 'New PDF'),
       el('button', { onclick: importFiles }, icon('import'), 'Import PDF'),

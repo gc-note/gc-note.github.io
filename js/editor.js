@@ -8,6 +8,7 @@ import { display, displayPopup } from './display.js';
 import { memoPopup, linkPopup, translatePopup, webAddress } from './popups.js';
 import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
+import { openHelp } from './help.js';
 import { HOLD, recognize, snapEnabled, snapSwitch } from './shapesnap.js';
 import { smoothStroke, smoothingControl } from './smooth.js';
 import { bounds, hits, densify, dist, transform, cluster } from './geometry.js';
@@ -2353,11 +2354,13 @@ export function openEditor(root, docId, startPage) {
   function moreMenu(anchor) {
     const row = (name, label, action) => el('button', { onclick: () => { close(); action(); } }, icon(name), label);
     const close = popover(anchor, 'settings-menu more-menu',
-      row('share', 'Export as PDF', () => runExport('pdf')),
-      row('photo', 'Export page as PNG', () => runExport('png')),
+      row('export-pdf', 'Export as PDF', () => runExport('pdf')),
+      row('export-png', 'Export page as PNG', () => runExport('png')),
       row('recordings', 'Recordings', () => togglePanel('recordings')),
       el('hr', {}),
-      smoothingControl(), snapSwitch(), pencilSwitch());
+      smoothingControl(), snapSwitch(), pencilSwitch(),
+      el('hr', {}),
+      el('button', { onclick: () => { close(); openHelp(anchor); } }, icon('help'), 'Help'));
   }
 
   const player = createPlayer((state) => {

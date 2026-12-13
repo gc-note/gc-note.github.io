@@ -1,4 +1,4 @@
-import { el } from './util.js';
+import { el, icon } from './util.js';
 
 const KEY = 'gn.shapeSnap';
 const SAMPLES = 72;
@@ -7,7 +7,7 @@ export const HOLD = 800;
 export const snapEnabled = () => localStorage.getItem(KEY) !== '0';
 
 export function snapSwitch() {
-  return el('label', { class: 'switch-row' }, el('span', {}, 'Hold to Straighten', el('small', {}, 'Hold the pen after a line, box or circle')),
+  return el('label', { class: 'switch-row' }, el('span', { class: 'with-icon' }, icon('straighten'), el('span', {}, 'Hold to Straighten', el('small', {}, 'Hold the pen after a line, box or circle'))),
     el('input', { type: 'checkbox', role: 'switch', checked: snapEnabled(), onchange: (e) => localStorage.setItem(KEY, e.target.checked ? '1' : '0') }));
 }
 

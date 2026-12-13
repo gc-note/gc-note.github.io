@@ -368,3 +368,45 @@ button.tape-x { position: absolute; top: -7px; right: -7px; width: 18px; height:
 .dialog-note { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--soft); }
 .dialog-note strong { color: #c8322b; font-weight: 600; }
 .dialog-actions button.danger { color: #c8322b; border-color: #f0c4c1; }
+.with-icon { display: flex; align-items: center; gap: 10px; }
+.with-icon .icon { width: 20px; height: 20px; flex-shrink: 0; }
+.account-menu > button { display: flex; align-items: center; gap: 12px; }
+.account-menu > button .icon { width: 20px; height: 20px; flex-shrink: 0; }
+.account-menu > button.danger .icon { filter: invert(25%) sepia(80%) saturate(2800%) hue-rotate(350deg); }
+.help-button { margin-left: auto; }
+.help-button .icon { width: 24px; height: 24px; }
+.help-panel { width: min(400px, calc(100vw - 16px)); padding: 10px 14px 12px; gap: 6px; }
+.help-head { display: flex; justify-content: space-between; align-items: center; }
+.help-panel .help-head button { font-size: 22px; line-height: 1; padding: 2px 8px; }
+.help-slide { min-height: 292px; display: flex; flex-direction: column; touch-action: pan-y; }
+.help-art { height: 142px; display: grid; place-items: center; background: var(--wash); border-radius: 12px; margin: 4px 0 10px; overflow: hidden; }
+.help-art svg { width: 100%; height: 100%; }
+.help-art > .icon { width: 72px; height: 72px; }
+.help-slide h3 { margin: 0 0 4px; font-size: 16px; }
+.help-slide p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--soft); }
+.help-actions { display: flex; gap: 8px; margin-top: 12px; }
+.help-panel .help-actions > * { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px; color: inherit; font: inherit; text-decoration: none; background: #fff; }
+.help-actions .icon { width: 20px; height: 20px; }
+.help-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 4px; }
+.help-panel .help-step { width: 44px; height: 40px; padding: 0; font-size: 26px; line-height: 1; border-radius: 999px; background: var(--tint); border-color: transparent; }
+.help-dots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.help-panel .help-dots button { width: 8px; height: 8px; padding: 0; min-width: 0; border-radius: 50%; background: var(--edge); border: 0; position: relative; }
+.help-panel .help-dots button::after { content: ''; position: absolute; inset: -8px; }
+.help-panel .help-dots button.on { background: var(--blue); }
+.h-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: h-draw 3.2s ease-in-out infinite; }
+@keyframes h-draw { 0% { stroke-dashoffset: 1; } 65%, 100% { stroke-dashoffset: 0; } }
+.h-select { animation: h-march 1.2s linear infinite; }
+@keyframes h-march { to { stroke-dashoffset: -18; } }
+.h-tape { transform-box: fill-box; transform-origin: left center; animation: h-tape 4s ease-in-out infinite; }
+@keyframes h-tape { 0% { transform: scaleX(0); opacity: 1; } 25%, 50% { transform: scaleX(1); opacity: 1; } 65%, 85% { transform: scaleX(1); opacity: .15; } 100% { transform: scaleX(1); opacity: 1; } }
+.h-mark { transform-box: fill-box; transform-origin: left center; animation: h-mark 3s ease-in-out infinite; }
+@keyframes h-mark { 0% { transform: scaleX(0); } 50%, 100% { transform: scaleX(1); } }
+.h-rec { animation: h-pulse 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes h-pulse { 50% { transform: scale(.82); opacity: .75; } }
+.h-bar { transform-box: fill-box; transform-origin: center; animation: h-bars 1s ease-in-out infinite; }
+@keyframes h-bars { 50% { transform: scaleY(.3); } }
+.h-inner { animation: h-nudge 3s ease-in-out infinite; }
+@keyframes h-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(18px); } }
+.h-sync { animation: h-rise 2s ease-in-out infinite; }
+@keyframes h-rise { 0%, 100% { transform: translateY(6px); opacity: .4; } 50% { transform: translateY(-4px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .help-art * { animation: none !important; } .h-draw { stroke-dashoffset: 0; } }
