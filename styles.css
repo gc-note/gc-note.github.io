@@ -258,10 +258,10 @@ button.primary:active { background: var(--deep); }
 .switch-row input:checked { background: var(--blue); }
 .switch-row input:checked::after { left: 21px; }
 .dimmer { position: fixed; inset: 0; z-index: 8; background: #000; opacity: 0; pointer-events: none; }
-.editor[data-theme="dark"] .layer { filter: grayscale(1); }
-.editor[data-theme="warm"] .layer { filter: sepia(.5); }
-.editor[data-theme="warm"] .stage::after { content: ""; position: absolute; inset: 0; background: #efd9a4; mix-blend-mode: multiply; pointer-events: none; }
-.editor[data-theme="dark"] .stage { background: #0d1117; }
+.editor[data-theme="dark"] .layer { filter: grayscale(1) invert(1) contrast(.92); }
+.editor[data-theme="warm"] .layer { filter: grayscale(1) sepia(.85) contrast(.9); }
+.editor[data-theme="warm"] .stage::after { content: ""; position: absolute; inset: 0; background: #f6eddb; mix-blend-mode: multiply; pointer-events: none; }
+.editor[data-theme="dark"] .stage { background: #1a1a1a; }
 .editor[data-theme="warm"] .stage { background: #ece3cf; }
 .editor.focus .body > .side.right, .editor.focus .hint { display: none !important; }
 @media (max-width: 600px) { .side.right { width: 180px; } .modes .pills button { padding: 4px 12px; } .bar.modes { justify-content: flex-start; } }
