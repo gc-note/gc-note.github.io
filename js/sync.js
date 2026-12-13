@@ -73,6 +73,7 @@ async function tick() {
     if (!navigator.onLine) setStatus('offline');
     else if (!token()) setStatus('expired');
     else {
+      if (status === 'local') setStatus('syncing');
       let failure;
       for (const step of [pushBlobs, pushRecords, pull, purge]) {
         try {
