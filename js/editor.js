@@ -2,8 +2,7 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import * as pdf from './pdf.js';
 import { pagesOf, itemsOf, recordingsOf, newPage, pdfPages } from './model.js';
-import { drawItem, drawStroke, loadImage, drawTemplate, textHeight, linkWidth, MARK_COLORS, FONT, TAPE_SOLIDS, TAPE_PATTERNS, tapeSwatch } from './render.js';
-import { cropSquare } from './cropper.js';
+import { drawItem, drawStroke, loadImage, drawTemplate, textHeight, linkWidth, MARK_COLORS, FONT } from './render.js';
 import { display, displayPopup } from './display.js';
 import { memoPopup, linkPopup, translatePopup, webAddress } from './popups.js';
 import { search } from './search.js';
@@ -23,57 +22,12 @@ import { syncBadge } from './status.js';
 import { configured, stale, renew } from './auth.js';
 import * as pdftext from './pdftext.js';
 import { tabStrip, rememberPage } from './tabs.js';
+import { TOOLS, PEN_COLORS, HL_COLORS, TINTED, PAGE_GAP, MARGIN, FIT_GAP, GROUP_GAP, ERASERS, AUDIO, MARKS, MEMO, MARKER_COLORS, LINK_HEIGHT, FIXED, prefs, recentOf, savePrefs } from './editor-config.js';
+import { fitText, shrink, clock, round } from './editor-util.js';
+import { createTapes } from './editor-tape.js';
 
-const TOOLS = [['pen', 'Pen'], ['hl', 'Highlighter'], ['eraser', 'Eraser'], ['lasso', 'Lasso'], ['shape', 'Shapes'], ['text', 'Text Box'], ['tape', 'Masking Tape']];
-const PEN_COLORS = ['#111827', '#dc2626', '#2563eb', '#9333ea', '#16a34a'];
-const HL_COLORS = ['#facc15', '#f472b6', '#a3e635', '#38bdf8', '#fb923c'];
-const TINTED = { pen: 'color', hl: 'hlColor', 'mark-hl': 'markColor', tape: 'tape' };
-const PAGE_GAP = 18;
-const MARGIN = 12;
-const FIT_GAP = 28;
-const GROUP_GAP = 12;
-const ERASERS = [[6, 'Small', 12], [12, 'Medium', 20], [24, 'Large', 30]];
-const AUDIO = { size: 36, min: 24, max: 72 };
-const MARKS = [['mark-hl', 'Highlight text'], ['mark-ul', 'Underline text'], ['mark-st', 'Strikethrough text']];
-const MEMO = 23;
-const MARKER_COLORS = HL_COLORS;
-const LINK_HEIGHT = 22;
-const FIXED = ['image', 'audio', 'mark', 'memo', 'link'];
 const sessions = new Map();
 let mode = 'annotate';
-const stored = JSON.parse(localStorage.getItem('gn.prefs') || '{}');
-const prefs = {
-  tool: 'pen',
-  color: '#111827',
-  hlColor: '#facc15',
-  size: 2,
-  penSize: 2,
-  pressure: true,
-  hlSize: 2,
-  hlOpacity: 0.25,
-  eraserSize: 12,
-  shape: 'line',
-  eraser: 'partial',
-  finger: false,
-  markColor: MARKER_COLORS[0],
-  recent: {},
-  tape: TAPE_SOLIDS[0],
-  tapeSize: 18,
-  ...stored,
-  ...(stored.version !== 2 && { eraser: 'partial', version: 2 })
-};
-if (prefs.markColor === '#e5ff00') prefs.markColor = MARKER_COLORS[0];
-const recentOf = (key, colors) => {
-  const color = prefs.recent?.[key] ?? prefs[key];
-  return colors.includes(color) ? null : color;
-};
-if (![...TOOLS, ...MARKS].some(([id]) => id === prefs.tool)) prefs.tool = null;
-if (!ERASERS.some(([size]) => size === prefs.eraserSize)) prefs.eraserSize = 12;
-const savePrefs = () => localStorage.setItem('gn.prefs', JSON.stringify(prefs));
-addEventListener('gn:leave-tab', () => {
-  prefs.tool = null;
-  savePrefs();
-});
 let clipboard = [];
 let pageClip = null;
 
@@ -117,8 +71,15 @@ export function openEditor(root, docId, startPage) {
   let momentum = 0;
   let buttonPointer = '';
   let popOpen = false;
-  let tapeDeleting = false;
   const revealed = new Set();
+  const tapes = createTapes({
+    revealed,
+    rerender: () => renderOptions(),
+    closePop: () => { popOpen = false; },
+    items: (pageId) => items(pageId),
+    draw: () => draw(),
+    slider: (...args) => slider(...args)
+  });
   let rendering = false;
   let renderTimer = 0;
   const backgrounds = new Map();
@@ -871,7 +832,6 @@ export function openEditor(root, docId, startPage) {
     return index.get(pageId) ?? [];
   }
   const selected = () => items(selectionPage).filter((i) => selection.has(i.id));
-  const round = (n) => Math.round(n * 100) / 100;
   const local = (e) => {
     const rect = stage.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top, type: e.pointerType };
@@ -1424,75 +1384,6 @@ export function openEditor(root, docId, startPage) {
     draw();
   }
 
-  const tapeSkins = () => store.all('tapeskin').sort((a, b) => a.t - b.t);
-  function tapeSkin() {
-    const photo = prefs.tape.startsWith('photo:') ? store.get(prefs.tape.slice(6)) : null;
-    if (photo) return { blob: photo.blob };
-    return { skin: prefs.tape.startsWith('photo:') ? TAPE_SOLIDS[0] : prefs.tape };
-  }
-  function tapePaint() {
-    const { skin } = tapeSkin();
-    if (!skin) return '#ffffff';
-    return skin.startsWith('#') ? skin : `url(${tapeSwatch(skin, undefined, 48).toDataURL()}) center / cover`;
-  }
-
-  async function addTapePhoto() {
-    const [file] = await pickFile('image/*');
-    if (!file) return;
-    const blob = await cropSquare(file);
-    if (!blob) return;
-    const id = uid();
-    const blobId = await store.addBlob(blob);
-    await store.put([{ id, kind: 'tapeskin', blob: blobId, t: Date.now() }]);
-    prefs.tape = `photo:${id}`;
-    savePrefs();
-    renderOptions();
-  }
-
-  async function removeTapePhoto(skin) {
-    if (!await confirmDialog('Delete this tape? Tapes already on pages stay')) return;
-    await store.remove([skin.id]);
-    if (prefs.tape === `photo:${skin.id}`) prefs.tape = TAPE_SOLIDS[0];
-    if (!tapeSkins().length) tapeDeleting = false;
-    savePrefs();
-    renderOptions();
-  }
-
-  function tapeOptions() {
-    const choose = (id) => { prefs.tape = id; savePrefs(); popOpen = false; renderOptions(); };
-    const face = (skin, blob) => {
-      const url = tapeSwatch(skin, blob, 56, () => renderOptions()).toDataURL();
-      return `background:url(${url}) center / cover`;
-    };
-    const cell = (id, skin, blob, extra) => el('div', { class: 'tape-cell' },
-      el('button', { class: `tape-swatch${prefs.tape === id ? ' on' : ''}`, style: face(skin, blob), 'aria-label': 'Tape', onclick: () => choose(id) }),
-      extra ?? null);
-    const photos = tapeSkins();
-    return [
-      el('div', { class: 'tape-head' },
-        el('span', {}, 'Masking Tape'),
-        photos.length ? el('button', {
-          class: `bare tape-del${tapeDeleting ? ' on' : ''}`, 'aria-label': tapeDeleting ? 'Done' : 'Delete photo tapes', title: tapeDeleting ? 'Done' : 'Delete photo tapes',
-          onclick: () => { tapeDeleting = !tapeDeleting; renderOptions(); }
-        }, tapeDeleting ? 'Done' : icon('trash')) : null),
-      el('div', { class: 'tape-grid' }, TAPE_SOLIDS.map((color) => cell(color, color))),
-      el('div', { class: 'tape-grid' },
-        TAPE_PATTERNS.map((name) => cell(name, name)),
-        photos.map((skin) => cell(`photo:${skin.id}`, undefined, skin.blob, tapeDeleting
-          ? el('button', { class: 'tape-x', 'aria-label': 'Delete this tape', onclick: () => removeTapePhoto(skin) }, '×') : null)),
-        el('button', { class: 'tape-add', 'aria-label': 'Add photo tape', title: 'Add photo tape', onclick: addTapePhoto }, icon('add'))),
-      el('div', { class: 'row' }, slider('Width', 'tapeSize', 8, 48, 2))
-    ];
-  }
-
-  function toggleTape(page, x, y) {
-    const hit = [...items(page)].reverse().find((i) => i.type === 'tape' && hits(i, x, y, 0));
-    if (!hit) return false;
-    if (!revealed.delete(hit.id)) revealed.add(hit.id);
-    draw();
-    return true;
-  }
-
   function swatches(key, colors = PEN_COLORS, picked) {
     const apply = (color) => {
       prefs[key] = color;
@@ -1791,7 +1682,7 @@ export function openEditor(root, docId, startPage) {
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
       const key = TINTED[button.dataset.tool];
-      if (key) button.firstChild.style.setProperty('--c', key === 'tape' ? tapePaint() : prefs[key]);
+      if (key) button.firstChild.style.setProperty('--c', key === 'tape' ? tapes.tapePaint() : prefs[key]);
     }
     for (const button of editor.querySelectorAll('[data-place]')) {
       const on = button.dataset.place === placing;
@@ -1804,13 +1695,13 @@ export function openEditor(root, docId, startPage) {
     const colorKey = tool === 'hl' ? 'hlColor' : 'color';
     if (dotted) {
       toolbar.querySelector(`[data-tool="${tool}"]`).after(dot);
-      dot.style.background = tool === 'eraser' ? '#9ca3af' : tool === 'tape' ? tapePaint() : prefs[colorKey];
+      dot.style.background = tool === 'eraser' ? '#9ca3af' : tool === 'tape' ? tapes.tapePaint() : prefs[colorKey];
     } else dot.remove();
     pop.hidden = !(dotted && popOpen && mode === 'annotate');
     pop.classList.toggle('tape-pop', tool === 'tape');
-    if (pop.hidden) tapeDeleting = false;
+    if (pop.hidden) tapes.endDeleting();
     if (!pop.hidden) {
-      if (tool === 'tape') pop.replaceChildren(...tapeOptions());
+      if (tool === 'tape') pop.replaceChildren(...tapes.tapeOptions());
       else if (tool === 'eraser') {
         pop.replaceChildren(
           el('div', { class: 'row' }, segments('eraser', [['object', 'Whole'], ['partial', 'Partial']])),
@@ -2154,14 +2045,6 @@ export function openEditor(root, docId, startPage) {
     draw();
   }
 
-  function fitText(text, size, max) {
-    const ctx = document.createElement('canvas').getContext('2d');
-    ctx.font = `${size}px ${FONT}`;
-    const widest = Math.max(0, ...text.split('\n').map((line) => ctx.measureText(line).width));
-    const pad = size * 0.8;
-    return Math.min(max, Math.max(size * 1.6, Math.ceil(widest + pad)));
-  }
-
   function finishText() {
     if (!textEditor) return;
     const { item, area, slot } = textEditor;
@@ -2186,7 +2069,7 @@ export function openEditor(root, docId, startPage) {
     if (tool === 'text') gesture = { type: 'tap', id: e.pointerId, slot, point: [x, y] };
     else if (tool === 'lasso') gesture = { type: 'lasso', id: e.pointerId, slot, pts: [[x, y]] };
     else if (tool === 'tape') {
-      gesture = { type: 'shape', id: e.pointerId, slot, item: newItem({ type: 'tape', ...tapeSkin(), size: prefs.tapeSize, x1: x, y1: y, x2: x, y2: y }, slot.page.id) };
+      gesture = { type: 'shape', id: e.pointerId, slot, item: newItem({ type: 'tape', ...tapes.tapeSkin(), size: prefs.tapeSize, x1: x, y1: y, x2: x, y2: y }, slot.page.id) };
     } else if (tool === 'shape') {
       gesture = { type: 'shape', id: e.pointerId, slot, item: newItem({ type: 'shape', shape: prefs.shape, color: prefs.color, size: prefs.size, x1: x, y1: y, x2: x, y2: y }, slot.page.id) };
     } else {
@@ -2493,7 +2376,7 @@ export function openEditor(root, docId, startPage) {
       const { x1, y1, x2, y2 } = gesture.item;
       if (gesture.item.type === 'tape') {
         if (dist(x1, y1, x2, y2) >= 12) commit([gesture.item]);
-        else toggleTape(gesture.slot.page.id, x1, y1);
+        else tapes.toggleTape(gesture.slot.page.id, x1, y1);
       } else if (gesture.original) {
         const { original } = gesture;
         if (original.pts.length > 1) original.pts = smoothStroke(original.pts, view.s);
@@ -2585,16 +2468,6 @@ export function openEditor(root, docId, startPage) {
     e.preventDefault();
     insertImages([...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')));
   }, { signal });
-
-  async function shrink(file) {
-    const bitmap = await createImageBitmap(file);
-    const k = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
-    const canvas = el('canvas', { width: Math.round(bitmap.width * k), height: Math.round(bitmap.height * k) });
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const type = file.type === 'image/png' || file.type === 'image/gif' ? 'image/png' : 'image/jpeg';
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.88));
-    return { blob, w: canvas.width, h: canvas.height };
-  }
 
   async function insertImages(files, where) {
     const added = [];
@@ -2905,7 +2778,6 @@ export function openEditor(root, docId, startPage) {
     }
     startingRecorder = false;
   }
-  const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
   const elapsed = () => `${recorder.paused ? 'Paused' : 'Recording'} ${clock(recorder.elapsed)}`;
   const ticker = setInterval(() => {
     const row = recorder && side.querySelector('.rec-live');
