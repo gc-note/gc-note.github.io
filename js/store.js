@@ -1,6 +1,9 @@
-import { uid } from './util.js';
+import { uid, toast } from './util.js';
 
 let db;
+let account = null;
+let opening = null;
+let lastWarn = 0;
 const records = new Map();
 const listeners = new Set();
 
@@ -12,26 +15,58 @@ const done = (tx) => new Promise((resolve, reject) => {
   tx.oncomplete = () => resolve();
   tx.onerror = tx.onabort = () => reject(tx.error);
 });
-const os = (name, mode = 'readonly') => db.transaction(name, mode).objectStore(name);
 
-export async function open(account) {
-  const req = indexedDB.open(`gachon-note:${account}`, 1);
-  req.onupgradeneeded = () => {
-    for (const name of ['records', 'blobs']) req.result.createObjectStore(name, { keyPath: 'id' });
-    req.result.createObjectStore('outbox');
-    req.result.createObjectStore('meta');
-  };
-  db = await wrap(req);
-  records.clear();
-  for (const r of await wrap(os('records').getAll())) records.set(r.id, r);
+function connect() {
+  if (db) return Promise.resolve(db);
+  if (!account) return Promise.reject(new Error('No account is open'));
+  opening ??= (async () => {
+    const req = indexedDB.open(`gachon-note:${account}`, 1);
+    req.onupgradeneeded = () => {
+      for (const name of ['records', 'blobs']) req.result.createObjectStore(name, { keyPath: 'id' });
+      req.result.createObjectStore('outbox');
+      req.result.createObjectStore('meta');
+    };
+    const opened = await wrap(req);
+    opened.onclose = () => { if (db === opened) db = null; };
+    opened.onversionchange = () => {
+      opened.close();
+      if (db === opened) db = null;
+    };
+    db = opened;
+    return opened;
+  })().finally(() => { opening = null; });
+  return opening;
 }
 
-export function wipe(account) {
+async function begin(names, mode) {
+  for (let attempt = 0; ; attempt++) {
+    const open = await connect();
+    try {
+      return open.transaction(names, mode);
+    } catch (error) {
+      if (attempt || error.name !== 'InvalidStateError') throw error;
+      db = null;
+    }
+  }
+}
+const request = async (name, mode, run) => wrap(run((await begin(name, mode)).objectStore(name)));
+
+export async function open(name) {
+  account = name;
+  db?.close();
+  db = null;
+  records.clear();
+  await connect();
+  for (const r of await request('records', 'readonly', (s) => s.getAll())) records.set(r.id, r);
+}
+
+export function wipe(name) {
+  account = null;
   db?.close();
   db = null;
   records.clear();
   return new Promise((resolve) => {
-    const req = indexedDB.deleteDatabase(`gachon-note:${account}`);
+    const req = indexedDB.deleteDatabase(`gachon-note:${name}`);
     req.onsuccess = req.onerror = req.onblocked = () => resolve();
   });
 }
@@ -56,13 +91,21 @@ export function put(list) {
     return { ...r, u: Math.max(Date.now(), (prev?.u ?? 0) + 1) };
   });
   for (const r of stamped) records.set(r.id, r);
-  const tx = db.transaction(['records', 'outbox'], 'readwrite');
-  for (const r of stamped) {
-    tx.objectStore('records').put(r);
-    tx.objectStore('outbox').put(r.u, r.id);
-  }
   emit(stamped, false);
-  return done(tx);
+  return (async () => {
+    const tx = await begin(['records', 'outbox'], 'readwrite');
+    for (const r of stamped) {
+      tx.objectStore('records').put(r);
+      tx.objectStore('outbox').put(r.u, r.id);
+    }
+    await done(tx);
+  })().catch((error) => {
+    console.warn(error);
+    if (Date.now() - lastWarn > 6000) {
+      lastWarn = Date.now();
+      toast('Could not save to this device. Storage may be full');
+    }
+  });
 }
 
 export const patch = (id, fields) => put([{ ...records.get(id), ...fields }]);
@@ -72,7 +115,7 @@ export const remove = (ids) => put(ids.filter((id) => records.has(id))
 export async function merge(list) {
   const changed = list.filter((r) => !records.has(r.id) || r.u > records.get(r.id).u);
   if (!changed.length) return;
-  const tx = db.transaction('records', 'readwrite');
+  const tx = await begin('records', 'readwrite');
   for (const r of changed) {
     records.set(r.id, r);
     tx.objectStore('records').put(r);
@@ -82,12 +125,12 @@ export async function merge(list) {
 }
 
 export async function pending() {
-  const ids = await wrap(os('outbox').getAllKeys());
+  const ids = await request('outbox', 'readonly', (o) => o.getAllKeys());
   return ids.map((id) => records.get(id)).filter(Boolean);
 }
 
 export async function clearPending(sent) {
-  const tx = db.transaction('outbox', 'readwrite');
+  const tx = await begin('outbox', 'readwrite');
   const box = tx.objectStore('outbox');
   for (const r of sent) {
     const req = box.get(r.id);
@@ -97,14 +140,14 @@ export async function clearPending(sent) {
 }
 
 export async function addBlob(blob, id = uid(), uploaded = false) {
-  await wrap(os('blobs', 'readwrite').put({ id, blob, uploaded }));
+  await request('blobs', 'readwrite', (o) => o.put({ id, blob, uploaded }));
   return id;
 }
-export const localBlob = (id) => wrap(os('blobs').get(id));
-export const blobEntries = () => wrap(os('blobs').getAll());
-export const deleteBlob = (id) => wrap(os('blobs', 'readwrite').delete(id));
+export const localBlob = (id) => request('blobs', 'readonly', (o) => o.get(id));
+export const blobEntries = () => request('blobs', 'readonly', (o) => o.getAll());
+export const deleteBlob = (id) => request('blobs', 'readwrite', (o) => o.delete(id));
 
-export const getMeta = (key) => wrap(os('meta').get(key));
-export const setMeta = (key, value) => wrap(os('meta', 'readwrite').put(value, key));
-export const deleteMeta = (key) => wrap(os('meta', 'readwrite').delete(key));
-export const metaList = (prefix) => wrap(os('meta').getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
+export const getMeta = (key) => request('meta', 'readonly', (o) => o.get(key));
+export const setMeta = (key, value) => request('meta', 'readwrite', (o) => o.put(value, key));
+export const deleteMeta = (key) => request('meta', 'readwrite', (o) => o.delete(key));
+export const metaList = (prefix) => request('meta', 'readonly', (o) => o.getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
