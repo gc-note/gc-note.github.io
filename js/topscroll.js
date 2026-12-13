@@ -14,15 +14,24 @@ export function watchTopTap(onTap, signal) {
   addEventListener('pointerdown', down, { capture: true, signal });
   addEventListener('pointerup', up, { capture: true, signal });
   addEventListener('pointercancel', up, { capture: true, signal });
+  let last = 0;
+  let settle = 0;
   addEventListener('scroll', () => {
     if (touching) return;
     const hit = scrollY < 1;
-    arm();
-    if (hit) onTap();
+    clearTimeout(settle);
+    settle = setTimeout(() => { if (!touching) arm(); }, 150);
+    if (hit && Date.now() - last > 700) {
+      last = Date.now();
+      onTap();
+    }
   }, { signal });
+  const keep = setInterval(() => { if (!touching) arm(); }, 500);
   arm();
   signal.addEventListener('abort', () => {
     clearTimeout(timer);
+    clearTimeout(settle);
+    clearInterval(keep);
     spacer.remove();
     scrollTo(0, 0);
   });

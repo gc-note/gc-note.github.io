@@ -3,6 +3,7 @@ import { el } from './util.js';
 
 const KEY = 'gn.tabs';
 const pages = new Map();
+let kept = 0;
 
 const alive = (id) => Boolean(store.get(id)) && !store.get(id).trashed;
 const list = () => JSON.parse(localStorage.getItem(KEY) || '[]');
@@ -14,6 +15,8 @@ const go = (id) => { location.hash = id ? `doc/${id}${pages.has(id) ? `/${pages.
 export function tabStrip(current) {
   const strip = el('nav', { class: 'doc-tabs' });
   if (!list().includes(current)) save([...list(), current]);
+
+  strip.addEventListener('scroll', () => { if (strip.isConnected && strip.scrollWidth > strip.clientWidth) kept = strip.scrollLeft; });
 
   const leave = (id) => {
     dispatchEvent(new Event('gn:leave-tab'));
@@ -36,7 +39,11 @@ export function tabStrip(current) {
         el('button', { class: 'name', onclick: () => { if (id !== current) leave(id); } }, title),
         el('button', { class: 'close', 'aria-label': `Close ${title}`, onclick: () => close(id) }, '×'));
     }));
-    requestAnimationFrame(() => strip.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    requestAnimationFrame(() => {
+      strip.scrollLeft = kept;
+      strip.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      kept = strip.scrollLeft;
+    });
   }
 
   render();
