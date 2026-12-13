@@ -2064,6 +2064,7 @@ export function openEditor(root, docId, startPage) {
         el('button', { onclick: () => { closeBlank(); addMemoAt(slot, at); } }, 'Note'),
         el('button', { onclick: () => { closeBlank(); startText(slot, at); } }, 'Text'),
         el('button', { class: 'more', 'aria-label': 'Show more', onclick: () => { blank.more = true; renderBlank(); } }, '\u203A')];
+    blankBar.classList.toggle('stack', Boolean(more));
     blankBar.replaceChildren(...parts.filter(Boolean));
     blankBar.hidden = false;
     const half = blankBar.offsetWidth / 2;
