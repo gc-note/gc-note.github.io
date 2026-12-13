@@ -1871,6 +1871,7 @@ export function openEditor(root, docId, startPage) {
   const identity = ({ id, doc, page: p, z, t }) => ({ id, doc, page: p, z, t });
   function copySelection() {
     clipboard = structuredClone(selected());
+    navigator.clipboard?.writeText(CLIP_MARK).catch(() => {});
     toast('Copied');
     renderOptions();
   }
@@ -2054,15 +2055,17 @@ export function openEditor(root, docId, startPage) {
   function renderBlank() {
     if (!blank) return;
     const { slot, at, more } = blank;
+    const paste = el('button', { onclick: () => { closeBlank(); pasteAt(slot, at); } }, more ? icon('copy') : null, 'Paste');
+    const note = el('button', { onclick: () => { closeBlank(); addMemoAt(slot, at); } }, more ? icon('memo') : null, 'Note');
+    const text = el('button', { onclick: () => { closeBlank(); startText(slot, at); } }, more ? icon('text') : null, 'Text');
     const parts = more
       ? [
+        paste, note, text,
         el('button', { onclick: () => { closeBlank(); addPhotoAt(slot, at); } }, icon('photo'), 'Image'),
         el('button', { onclick: () => { closeBlank(); addSoundAt(slot, at); } }, icon('record'), 'Sound'),
         el('button', { class: 'more', 'aria-label': 'Show less', onclick: () => { blank.more = false; renderBlank(); } }, '\u2039')]
       : [
-        clipboard.length ? el('button', { onclick: () => { closeBlank(); pasteAt(slot, at); } }, 'Paste') : null,
-        el('button', { onclick: () => { closeBlank(); addMemoAt(slot, at); } }, 'Note'),
-        el('button', { onclick: () => { closeBlank(); startText(slot, at); } }, 'Text'),
+        paste, note, text,
         el('button', { class: 'more', 'aria-label': 'Show more', onclick: () => { blank.more = true; renderBlank(); } }, '\u203A')];
     blankBar.classList.toggle('stack', Boolean(more));
     blankBar.replaceChildren(...parts.filter(Boolean));
@@ -2074,8 +2077,29 @@ export function openEditor(root, docId, startPage) {
     blankBar.style.top = `${Math.max(8, Math.min(stage.clientHeight - height - 8, above >= 8 ? above : blank.screen.y + 22))}px`;
   }
 
-  function pasteAt(slot, at) {
-    if (!clipboard.length) return;
+  const CLIP_MARK = 'G-Note';
+
+  async function pasteAt(slot, at) {
+    let found = null;
+    try {
+      for (const entry of await navigator.clipboard.read()) {
+        const kind = entry.types.find((t) => t.startsWith('image/'));
+        if (kind) { found = { file: new File([await entry.getType(kind)], 'pasted', { type: kind }) }; break; }
+        if (entry.types.includes('text/plain')) {
+          const value = (await (await entry.getType('text/plain')).text()).trim();
+          if (value && value !== CLIP_MARK) found = { value };
+        }
+      }
+    } catch {}
+    if (found?.file) { insertImages([found.file], { slot, at }); return; }
+    if (found?.value && !clipboard.length) {
+      const size = 10 + prefs.size * 3;
+      const w = fitText(found.value, size, isBoard ? 260 : Math.max(80, Math.min(260, slot.page.w - at[0] - 8)));
+      commit([newItem({ type: 'text', x: round(at[0]), y: round(at[1]), w, h: textHeight(found.value, w, size), text: found.value, color: prefs.color, size }, slot.page.id)]);
+      draw();
+      return;
+    }
+    if (!clipboard.length) { toast('Nothing to paste'); return; }
     const b = bounds(clipboard);
     place(clipboard, at[0] - b.x, slot.page.id, at[1] - b.y);
   }
