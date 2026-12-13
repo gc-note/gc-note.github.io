@@ -421,7 +421,7 @@ export function openLibrary(root, user, onSignOut) {
 
   root.replaceChildren(el('div', { class: 'library' },
     el('header', { class: 'bar' },
-      el('img', { class: 'brand', src: 'icons/logo.png', alt: 'G-Note' }),
+      el('img', { class: 'brand', src: 'icons/logo.png?v=3', alt: 'G-Note' }),
       search,
       syncBadge(abort.signal),
       el('button', { class: 'bare help-button', 'aria-label': 'Help', title: 'Help', onclick: (e) => openHelp(e.currentTarget) }, icon('help'))),

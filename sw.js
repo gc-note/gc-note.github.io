@@ -1,4 +1,4 @@
-const CACHE = 'gachon-note-v93';
+const CACHE = 'gachon-note-v94';
 const SHELL = [
   './', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest',
   ...['app', 'auth', 'audio', 'account', 'help', 'display', 'drive', 'editor', 'editor-config', 'editor-util', 'editor-tape', 'cropper', 'export', 'geometry', 'library', 'model', 'pdf', 'pdftext', 'popups', 'render', 'search', 'shapesnap', 'smooth', 'status', 'store', 'sync', 'tabs', 'scribble', 'perfhud', 'lasso', 'textdoc', 'topscroll', 'util'].map((n) => `js/${n}.js`),
@@ -8,7 +8,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((url) => fetch(url, { cache: 'reload' }).then((res) => { if (!res.ok) throw new Error(url); return c.put(url, res); })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
