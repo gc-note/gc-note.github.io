@@ -1111,6 +1111,10 @@ export function openEditor(root, docId, startPage) {
     details.delete(id);
   }
 
+  async function calm() {
+    for (let waited = 0; momentum && waited < 600 && !signal.aborted; waited += 60) await new Promise((r) => setTimeout(r, 60));
+  }
+
   async function sharpen() {
     if (signal.aborted) return;
     if (detailing || gesture || momentum) {
@@ -1145,6 +1149,7 @@ export function openEditor(root, docId, startPage) {
           && have.x <= seen.x + 0.5 && have.y <= seen.y + 0.5 && have.x + have.w >= seen.x + seen.w - 0.5 && have.y + have.h >= seen.y + seen.h - 0.5) continue;
         const area = clip(0.12);
         const canvas = await pdf.renderRegion(p.bg.blob, p.bg.n, scale, area);
+        await calm();
         if (signal.aborted) {
           canvas.width = 0;
           break;
@@ -1183,6 +1188,11 @@ export function openEditor(root, docId, startPage) {
         if (!target || signal.aborted) break;
         const { p, scale } = target;
         const canvas = await pdf.renderPage(p.bg.blob, p.bg.n, scale);
+        await calm();
+        if (signal.aborted) {
+          canvas.width = 0;
+          break;
+        }
         backgrounds.set(p.id, { canvas, scale, blob: p.bg.blob, n: p.bg.n });
         draw();
       }
