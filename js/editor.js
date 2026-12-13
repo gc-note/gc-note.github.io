@@ -234,6 +234,7 @@ export function openEditor(root, docId, startPage) {
   const selBar = el('div', { class: 'sel-bar', hidden: true });
   const selPop = el('div', { class: 'pop sel-pop', hidden: true });
   let propsOpen = false;
+  let flipOpen = false;
   let wordList = false;
   function renderWordMenu(list) {
     wordList = list;
@@ -711,7 +712,7 @@ export function openEditor(root, docId, startPage) {
     const space = axis === 'x' ? stage.clientWidth : stage.clientHeight;
     const length = (axis === 'x' ? content.w : content.h) * view.s + MARGIN * 2;
     const range = length - space;
-    const track = space - 56 - (axis === 'x' ? 100 : 70);
+    const track = space - 42 - (axis === 'x' ? 100 : 70);
     if (range < 8 || track < 40) return null;
     const at = 8 + Math.max(0, Math.min(1, (MARGIN - view[axis]) / range)) * track;
     return { axis, range, track, at };
@@ -1585,7 +1586,7 @@ export function openEditor(root, docId, startPage) {
 
   function renderSelection() {
     const list = !prefs.tool && !placing && selection.size ? selected() : [];
-    if (!list.length) propsOpen = false;
+    if (!list.length) { propsOpen = false; flipOpen = false; }
     selBar.dataset.on = list.length ? '1' : '';
     selPop.dataset.on = '';
     if (!list.length) {
@@ -1598,17 +1599,24 @@ export function openEditor(root, docId, startPage) {
     const stylable = colorable(list).length > 0 && (highlights || !list.some((i) => i.type === 'mark' || i.type === 'audio'));
     const [photo] = list;
     const parts = [];
-    if (list.length === 1 && photo.type === 'image') {
+    const single = list.length === 1 && photo.type === 'image';
+    if (single) {
       parts.push(
+        el('button', { onclick: () => savePhoto(photo) }, icon('download'), 'Save Image'),
+        el('button', { onclick: copySelection }, 'Copy'),
+        el('button', { class: 'danger', onclick: deleteSelection }, 'Delete'),
         el('button', { onclick: () => cropPhoto(photo) }, icon('crop'), 'Crop'),
-        el('button', { onclick: () => { const now = store.get(photo.id); if (now) commit([{ ...now, flip: !now.flip }]); draw(); } }, icon('flip'), 'Flip'),
-        el('button', { onclick: () => savePhoto(photo) }, icon('download'), 'Save'));
+        el('button', { class: 'more', 'aria-label': flipOpen ? 'Hide flip' : 'Show flip', onclick: () => { flipOpen = !flipOpen; renderSelection(); } }, flipOpen ? '\u2039' : '\u203A'));
+      if (flipOpen) {
+        parts.push(el('button', { 'aria-label': 'Flip', title: 'Flip', onclick: () => { const now = store.get(photo.id); if (now) commit([{ ...now, flip: !now.flip }]); draw(); } }, icon('flip')));
+      }
+    } else {
+      if (stylable) parts.push(el('button', { class: propsOpen ? 'on' : '', 'aria-label': 'Properties', title: 'Properties', onclick: () => { propsOpen = !propsOpen; renderSelection(); } }, icon('properties')));
+      const moment = recordedMoment();
+      if (moment) parts.push(el('button', { onclick: () => playFrom(moment) }, 'Play Recording'));
+      if (!marksOnly) parts.push(el('button', { onclick: copySelection }, 'Copy'), el('button', { onclick: duplicateSelection }, 'Duplicate'));
+      parts.push(el('button', { class: 'danger', onclick: deleteSelection }, 'Delete'));
     }
-    if (stylable) parts.push(el('button', { class: propsOpen ? 'on' : '', 'aria-label': 'Properties', title: 'Properties', onclick: () => { propsOpen = !propsOpen; renderSelection(); } }, icon('properties')));
-    const moment = recordedMoment();
-    if (moment) parts.push(el('button', { onclick: () => playFrom(moment) }, 'Play Recording'));
-    if (!marksOnly) parts.push(el('button', { onclick: copySelection }, 'Copy'), el('button', { onclick: duplicateSelection }, 'Duplicate'));
-    parts.push(el('button', { onclick: deleteSelection }, 'Delete'));
     selBar.replaceChildren(...parts);
     selBar.hidden = false;
     if (propsOpen && stylable) {
