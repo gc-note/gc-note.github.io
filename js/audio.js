@@ -200,7 +200,7 @@ export function createPlayer(onTick) {
       if (playing && audio.paused) await audio.play();
     },
     stop() {
-      audio.pause();
+      if (current || !audio.paused) audio.pause();
       current = null;
       onTick(null);
     }

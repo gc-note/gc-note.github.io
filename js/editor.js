@@ -532,6 +532,9 @@ export function openEditor(root, docId, startPage, memo = null) {
     words = null;
     const before = prefs.tool;
     const stop = openEditor(pane, target, null, {
+      player,
+      recDoc: docId,
+      listen: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       onFull: (full) => { editor.classList.toggle('memo-full', full); },
       onClose: () => { closeNoteSession(); },
       onRemove: async () => {
@@ -883,9 +886,18 @@ export function openEditor(root, docId, startPage, memo = null) {
       seekTime.textContent = `${clock(Math.min(total, now))} / ${clock(total)}`;
     }
     const half = seekBar.offsetWidth / 2;
-    const below = bottom + 14 + seekBar.offsetHeight < stage.clientHeight;
+    const height = seekBar.offsetHeight;
+    const fit = (y) => Math.max(8, Math.min(stage.clientHeight - height - 8, y));
+    let y;
+    if (selBar.hidden) {
+      y = bottom + 14 + height < stage.clientHeight ? bottom + 14 : top - height - 14;
+    } else {
+      const bar = selBar.offsetHeight;
+      if (top - bar - 18 >= 8) y = bottom + 14 + height < stage.clientHeight ? bottom + 14 : top - bar - 18 - height - 8;
+      else y = top - height - 14 >= 8 ? top - height - 14 : bottom + 18 + bar + 8;
+    }
     seekBar.style.left = `${Math.max(8, Math.min(stage.clientWidth - seekBar.offsetWidth - 8, left - half))}px`;
-    seekBar.style.top = `${below ? bottom + 14 : top - seekBar.offsetHeight - 14}px`;
+    seekBar.style.top = `${fit(y)}px`;
   }
 
   function setMode(next) {
@@ -1766,6 +1778,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     const hide = !slot || gesture?.type === 'move' || gesture?.type === 'scale' || gesture?.type === 'crop' || Boolean(cropping && !cropping.dirty);
     selBar.hidden = hide || !selBar.childElementCount;
     selPop.hidden = hide || !propsOpen || !selPop.childElementCount;
+    placeSeek();
     if (!slot || selBar.hidden) return;
     const list = selected().flatMap((i) => preview?.get(i.id) ?? [i]);
     if (!list.length) return;
@@ -2783,15 +2796,25 @@ export function openEditor(root, docId, startPage, memo = null) {
       el('button', { onclick: () => { close(); openHelp(anchor); } }, icon('help'), 'Help'));
   }
 
-  const player = createPlayer((state) => {
+  const listeners = new Set();
+  const onTick = (state) => {
     const was = Boolean(playback);
     playback = state && !state.paused ? state : null;
     if (replaying && was !== Boolean(playback)) renderOptions();
     markPlaying();
     draw();
+  };
+  const player = compact ? memo.player : createPlayer((state) => {
+    onTick(state);
+    for (const fn of listeners) fn(state);
   });
+  const recDoc = compact ? memo.recDoc : docId;
+  if (compact) {
+    const off = memo.listen(onTick);
+    signal.addEventListener('abort', off);
+  }
   const follows = (a, b) => b.start - (a.start + a.dur * 1000) < 3000;
-  player.audio.addEventListener('ended', () => {
+  if (!compact) player.audio.addEventListener('ended', () => {
     const list = recordingsOf(docId);
     const at = list.findIndex((r) => r.id === player.current?.id);
     const next = list[at + 1];
@@ -2799,7 +2822,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   }, { signal });
 
   function chain(recId) {
-    const list = recordingsOf(docId);
+    const list = recordingsOf(recDoc);
     let at = list.findIndex((r) => r.id === recId);
     const out = [recId];
     while (at >= 0 && list[at + 1] && follows(list[at], list[at + 1])) out.push(list[++at].id);
@@ -2810,7 +2833,7 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function recordedMoment() {
     const list = selected();
-    const recordings = recordingsOf(docId);
+    const recordings = recordingsOf(recDoc);
     for (const item of [list.find((i) => i.id === tapped), ...list]) {
       if (!item || item.type === 'audio') continue;
       const rec = recordings.find((r) => item.t >= r.start && item.t <= r.start + r.dur * 1000);
@@ -3120,7 +3143,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     for (const entry of [...backgrounds.values(), ...details.values()]) entry.canvas.width = 0;
     backgrounds.clear();
     details.clear();
-    player.stop();
+    if (!compact) player.stop();
     recorder?.stop();
     recorder = null;
   };
