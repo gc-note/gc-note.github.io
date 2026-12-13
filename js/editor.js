@@ -2,7 +2,8 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import * as pdf from './pdf.js';
 import { pagesOf, itemsOf, recordingsOf, newPage, pdfPages } from './model.js';
-import { drawItem, drawStroke, drawTemplate, textHeight, linkWidth, MARK_COLORS, FONT, TAPE_SOLIDS, TAPE_PATTERNS, tapeSwatch } from './render.js';
+import { cropImage } from './imagecrop.js';
+import { drawItem, drawStroke, loadImage, drawTemplate, textHeight, linkWidth, MARK_COLORS, FONT, TAPE_SOLIDS, TAPE_PATTERNS, tapeSwatch } from './render.js';
 import { cropSquare } from './cropper.js';
 import { display, displayPopup } from './display.js';
 import { memoPopup, linkPopup, translatePopup, webAddress } from './popups.js';
@@ -230,6 +231,9 @@ export function openEditor(root, docId, startPage) {
     ['Strikeout', 'menu-st', () => markWords('mark-st')]
   ];
   const copyBar = el('div', { class: 'copy-bar', hidden: true });
+  const selBar = el('div', { class: 'sel-bar', hidden: true });
+  const selPop = el('div', { class: 'pop sel-pop', hidden: true });
+  let propsOpen = false;
   let wordList = false;
   function renderWordMenu(list) {
     wordList = list;
@@ -255,7 +259,7 @@ export function openEditor(root, docId, startPage) {
   const hint = el('div', { class: 'hint', hidden: true });
   const scroller = el('div', { class: 'scroller', role: 'scrollbar', 'aria-label': 'Scroll' }, icon('scroll-handle'));
   const backButton = el('button', { class: 'go-back', hidden: true });
-  stage.append(options, pop, seekBar, ...handles, copyBar, hint, scroller, backButton, pageChip, jumper);
+  stage.append(options, pop, seekBar, ...handles, copyBar, selBar, selPop, hint, scroller, backButton, pageChip, jumper);
   let grab = null;
   scroller.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -1255,6 +1259,7 @@ export function openEditor(root, docId, startPage) {
     }
     paintLive();
     placeWords();
+    placeSelection();
     placeSeek();
     placeScroller();
     markPicked();
@@ -1346,9 +1351,15 @@ export function openEditor(root, docId, startPage) {
     ctx.strokeRect(b.x, b.y, b.w, b.h);
     ctx.setLineDash([]);
     if (list.every((i) => i.type === 'mark')) return;
-    ctx.fillStyle = '#2563eb';
-    const handle = 12 / view.s;
-    ctx.fillRect(b.x + b.w - handle / 2, b.y + b.h - handle / 2, handle, handle);
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 2 / view.s;
+    for (const g of gripsOf(b)) {
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, 6 / view.s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   function commit(changes) {
@@ -1517,6 +1528,115 @@ export function openEditor(root, docId, startPage) {
     onResize();
   }
 
+  const colorable = (list) => list.filter((i) => i.type !== 'image' && i.type !== 'tape' && i.type !== 'audio');
+
+  async function cropPhoto(held) {
+    const item = store.get(held.id);
+    if (!item) return;
+    const entry = loadImage(item.blob);
+    const img = entry.img ?? await entry.promise;
+    const c = item.crop ?? [0, 0, 1, 1];
+    const flip = Boolean(item.flip);
+    const before = { x: flip ? 1 - (c[0] + c[2]) : c[0], y: c[1], w: c[2], h: c[3] };
+    const next = await cropImage(img, before, flip);
+    if (!next || !store.get(item.id)) return;
+    const fullW = item.w / before.w;
+    const fullH = item.h / before.h;
+    commit([{
+      ...item,
+      x: round(item.x + (next.x - before.x) * fullW),
+      y: round(item.y + (next.y - before.y) * fullH),
+      w: round(next.w * fullW),
+      h: round(next.h * fullH),
+      crop: [flip ? 1 - (next.x + next.w) : next.x, next.y, next.w, next.h]
+    }]);
+    draw();
+  }
+
+  function renderSelection() {
+    const list = !prefs.tool && !placing && selection.size ? selected() : [];
+    if (!list.length) propsOpen = false;
+    selBar.dataset.on = list.length ? '1' : '';
+    selPop.dataset.on = '';
+    if (!list.length) {
+      selBar.hidden = true;
+      selPop.hidden = true;
+      return;
+    }
+    const marksOnly = list.every((i) => i.type === 'mark');
+    const highlights = list.every((i) => i.type === 'mark' && i.style === 'hl');
+    const stylable = colorable(list).length > 0 && (highlights || !list.some((i) => i.type === 'mark' || i.type === 'audio'));
+    const [photo] = list;
+    const parts = [];
+    if (list.length === 1 && photo.type === 'image') {
+      parts.push(
+        el('button', { onclick: () => cropPhoto(photo) }, icon('crop'), 'Crop'),
+        el('button', { onclick: () => { const now = store.get(photo.id); if (now) commit([{ ...now, flip: !now.flip }]); draw(); } }, icon('flip'), 'Flip'));
+    }
+    if (stylable) parts.push(el('button', { class: propsOpen ? 'on' : '', 'aria-label': 'Properties', title: 'Properties', onclick: () => { propsOpen = !propsOpen; renderSelection(); } }, icon('properties')));
+    const moment = recordedMoment();
+    if (moment) parts.push(el('button', { onclick: () => playFrom(moment) }, 'Play Recording'));
+    if (!marksOnly) parts.push(el('button', { onclick: copySelection }, 'Copy'), el('button', { onclick: duplicateSelection }, 'Duplicate'));
+    parts.push(el('button', { onclick: deleteSelection }, 'Delete'));
+    selBar.replaceChildren(...parts);
+    selBar.hidden = false;
+    if (propsOpen && stylable) {
+      const sized = list.filter((i) => i.type === 'stroke' || i.type === 'shape');
+      const highlighter = sized.length > 0 && sized.every((i) => i.type === 'stroke' && i.tool === 'hl');
+      const rows = [el('div', { class: 'row' }, highlights ? swatches('markColor', MARKER_COLORS) : swatches('color', highlighter ? HL_COLORS : PEN_COLORS))];
+      if (sized.length) {
+        const min = highlighter ? 3 : 0.5;
+        const max = highlighter ? 60 : 10;
+        const step = highlighter ? 1 : 0.5;
+        const apply = (value) => sized.map((i) => store.get(i.id)).filter(Boolean).map((i) => ({ ...i, size: value }));
+        rows.push(el('label', { class: 'row' }, 'Thickness', el('input', {
+          type: 'range', min: String(min), max: String(max), step: String(step), 'aria-label': 'Thickness',
+          value: String(Math.max(min, Math.min(max, sized[0].size))),
+          oninput: (e) => {
+            preview = new Map(apply(Number(e.target.value)).map((i) => [i.id, [i]]));
+            draw();
+          },
+          onchange: (e) => {
+            preview = null;
+            commit(apply(Number(e.target.value)));
+            draw();
+          }
+        })));
+      }
+      selPop.replaceChildren(...rows);
+      selPop.hidden = false;
+    } else selPop.hidden = true;
+    placeSelection();
+  }
+
+  function placeSelection() {
+    const slot = selBar.dataset.on && selection.size && slotOf(selectionPage);
+    const hide = !slot || gesture?.type === 'move' || gesture?.type === 'scale';
+    selBar.hidden = hide || !selBar.childElementCount;
+    selPop.hidden = hide || !propsOpen || !selPop.childElementCount;
+    if (!slot || selBar.hidden) return;
+    const list = selected().flatMap((i) => preview?.get(i.id) ?? [i]);
+    if (!list.length) return;
+    const b = bounds(list);
+    const top = view.y + (slot.y + b.y) * view.s;
+    const bottom = view.y + (slot.y + b.y + b.h) * view.s;
+    const middle = view.x + (slot.x + b.x + b.w / 2) * view.s;
+    const half = selBar.offsetWidth / 2;
+    const height = selBar.offsetHeight;
+    const above = top - height - 18;
+    const useAbove = above >= 8;
+    const y = Math.max(8, Math.min(stage.clientHeight - height - 8, useAbove ? above : bottom + 18));
+    selBar.style.left = `${Math.max(8 + half, Math.min(stage.clientWidth - half - 8, middle))}px`;
+    selBar.style.top = `${y}px`;
+    if (!selPop.hidden) {
+      const w = selPop.offsetWidth;
+      const h = selPop.offsetHeight;
+      const py = useAbove ? y - h - 8 : y + height + 8;
+      selPop.style.left = `${Math.max(8, Math.min(stage.clientWidth - w - 8, middle - w / 2))}px`;
+      selPop.style.top = `${Math.max(8, Math.min(stage.clientHeight - h - 8, py))}px`;
+    }
+  }
+
   function renderOptions() {
     const { tool } = prefs;
     if (tool) setFocus(false);
@@ -1569,30 +1689,19 @@ export function openEditor(root, docId, startPage) {
     const parts = [];
     const choosing = !tool && selection.size;
     const drawing = mode === 'annotate' && (tool === 'shape' || tool === 'text');
-    const plain = choosing && selected().some((i) => i.type === 'audio' || i.type === 'mark');
-    if (drawing || (choosing && !plain)) parts.push(swatches('color'));
-    const highlights = choosing && selected().every((i) => i.type === 'mark' && i.style === 'hl');
-    if (highlights || (mode === 'annotate' && tool === 'mark-hl')) parts.push(swatches('markColor', MARKER_COLORS));
+    if (drawing) parts.push(swatches('color'));
+    if (mode === 'annotate' && tool === 'mark-hl') parts.push(swatches('markColor', MARKER_COLORS));
     if (drawing) parts.push(slider('Thickness', 'size', 0.5, 10, 0.5));
     if (drawing && tool === 'shape') {
       parts.push(el('select', { onchange: (e) => { prefs.shape = e.target.value; savePrefs(); } },
         [['line', 'Line'], ['arrow', 'Arrow'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse']].map(([value, label]) =>
           el('option', { value, selected: prefs.shape === value }, label))));
     }
-    const moment = choosing && recordedMoment();
-    if (moment) parts.push(el('button', { onclick: () => playFrom(moment) }, 'Play Recording'));
     if (replaying && playback) parts.push(el('button', { onclick: () => { replaying = false; player.audio.pause(); renderOptions(); } }, 'Pause Recording'));
-    if (choosing) {
-      if (!selected().every((i) => i.type === 'mark')) {
-        parts.push(
-          el('button', { onclick: copySelection }, 'Copy'),
-          el('button', { onclick: duplicateSelection }, 'Duplicate'));
-      }
-      parts.push(el('button', { onclick: deleteSelection }, 'Delete'));
-    }
     if (!tool && !placing && clipboard.length) parts.push(el('button', { onclick: paste }, 'Paste'));
     options.replaceChildren(...parts.flat());
     options.hidden = !options.childElementCount || Boolean(placing);
+    renderSelection();
   }
 
   function select(list, pageId) {
@@ -1714,16 +1823,35 @@ export function openEditor(root, docId, startPage) {
     if (changes.length) commit(changes);
   }
 
+  const freeResize = (list) => list.length > 0 && list.every((i) => i.type === 'stroke' || i.type === 'shape');
+
+  function gripsOf(b) {
+    const xs = [b.x, b.x + b.w / 2, b.x + b.w];
+    const ys = [b.y, b.y + b.h / 2, b.y + b.h];
+    const tiny = Math.min(b.w, b.h) * view.s < 44;
+    const out = [];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        if (r === 1 && c === 1) continue;
+        if (tiny && (r === 1 || c === 1)) continue;
+        out.push({ x: xs[c], y: ys[r], ax: xs[2 - c], ay: ys[2 - r], edge: r === 1 ? 'x' : c === 1 ? 'y' : null });
+      }
+    }
+    return out;
+  }
+
   function grabSelection(e) {
     const slot = selection.size && slotOf(selectionPage);
     if (!slot || !selected().length || selected().every((i) => i.type === 'mark')) return false;
     const [x, y] = toPage(e, slot);
     const b = bounds(selected());
-    const grip = soundSelected() ? Math.min(18 / view.s, b.w * 0.4) : 18 / view.s;
-    const type = dist(x, y, b.x + b.w, b.y + b.h) < grip ? 'scale'
+    const reach = Math.min(18 / view.s, Math.max(4 / view.s, Math.min(b.w, b.h) * 0.3));
+    const grip = soundSelected() ? Math.min(18 / view.s, b.w * 0.4) : reach;
+    const handle = gripsOf(b).map((g) => ({ g, d: dist(x, y, g.x, g.y) })).filter(({ d }) => d < grip).sort((p, q) => p.d - q.d)[0]?.g;
+    const type = handle ? 'scale'
       : x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h ? 'move' : null;
     if (!type) return false;
-    gesture = { type, id: e.pointerId, slot, from: [x, y], box: b, items: selected(), time: e.timeStamp, start: local(e), moved: false };
+    gesture = { type, handle, id: e.pointerId, slot, from: [x, y], box: b, items: selected(), time: e.timeStamp, start: local(e), moved: false };
     return true;
   }
 
@@ -1735,10 +1863,26 @@ export function openEditor(root, docId, startPage) {
       const dy = point[1] - from[1];
       apply = (i) => transform(i, (x) => round(x + dx), (y) => round(y + dy), 1);
     } else {
-      let k = Math.max(0.1, dist(point[0], point[1], box.x, box.y) / Math.max(1, Math.hypot(box.w, box.h)));
+      const h = gesture.handle;
+      const free = freeResize(gesture.items);
+      const along = (v, a, o) => (Math.abs(o - a) < 0.001 ? 1 : Math.max(0.1, (v - a) / (o - a)));
+      let sx = along(point[0], h.ax, h.x);
+      let sy = along(point[1], h.ay, h.y);
+      if (!free) {
+        const k = h.edge === 'x' ? sx : h.edge === 'y' ? sy : Math.max(0.1, dist(point[0], point[1], h.ax, h.ay) / Math.max(1, dist(h.x, h.y, h.ax, h.ay)));
+        sx = k;
+        sy = k;
+      } else {
+        if (h.edge === 'x') sy = 1;
+        if (h.edge === 'y') sx = 1;
+      }
       const [only] = gesture.items;
-      if (gesture.items.length === 1 && only.type === 'audio') k = Math.max(AUDIO.min / only.w, Math.min(AUDIO.max / only.w, k));
-      apply = (i) => transform(i, (x) => round(box.x + (x - box.x) * k), (y) => round(box.y + (y - box.y) * k), k);
+      if (gesture.items.length === 1 && only.type === 'audio') {
+        sx = Math.max(AUDIO.min / only.w, Math.min(AUDIO.max / only.w, sx));
+        sy = sx;
+      }
+      const k = Math.sqrt(sx * sy);
+      apply = (i) => transform(i, (x) => round(h.ax + (x - h.ax) * sx), (y) => round(h.ay + (y - h.ay) * sy), k);
     }
     preview = new Map(gesture.items.map((i) => [i.id, [apply(i)]]));
     draw();

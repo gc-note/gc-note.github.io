@@ -412,8 +412,17 @@ export function drawItem(ctx, item, onLoad, playing, label) {
     ctx.restore();
   } else if (item.type === 'image') {
     const entry = loadImage(item.blob);
-    if (entry.img) ctx.drawImage(entry.img, item.x, item.y, item.w, item.h);
-    else {
+    if (entry.img) {
+      const { naturalWidth: nw, naturalHeight: nh } = entry.img;
+      const [cx, cy, cw, ch] = item.crop ?? [0, 0, 1, 1];
+      ctx.save();
+      if (item.flip) {
+        ctx.translate(item.x * 2 + item.w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(entry.img, cx * nw, cy * nh, cw * nw, ch * nh, item.x, item.y, item.w, item.h);
+      ctx.restore();
+    } else {
       ctx.save();
       ctx.fillStyle = '#e5e7eb';
       ctx.fillRect(item.x, item.y, item.w, item.h);
