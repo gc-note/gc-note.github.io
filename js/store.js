@@ -7,26 +7,50 @@ let lastWarn = 0;
 const records = new Map();
 const listeners = new Set();
 
-const wrap = (req) => new Promise((resolve, reject) => {
+const stalled = () => new Error('Storage is not responding');
+const limit = (promise, ms = 20000) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(stalled()), ms);
+  promise.then((value) => { clearTimeout(timer); resolve(value); }, (error) => { clearTimeout(timer); reject(error); });
+});
+const wrap = (req) => limit(new Promise((resolve, reject) => {
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);
-});
-const done = (tx) => new Promise((resolve, reject) => {
+}));
+const done = (tx) => limit(new Promise((resolve, reject) => {
   tx.oncomplete = () => resolve();
   tx.onerror = tx.onabort = () => reject(tx.error);
-});
+}));
+
+function openOnce(name) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => {
+      for (const store of ['records', 'blobs']) req.result.createObjectStore(store, { keyPath: 'id' });
+      req.result.createObjectStore('outbox');
+      req.result.createObjectStore('meta');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function openWithRetry(name) {
+  const attempts = [];
+  let opened = null;
+  for (let i = 0; i < 4 && !opened; i++) {
+    attempts.push(openOnce(name));
+    opened = await Promise.race([Promise.any(attempts), new Promise((resolve) => setTimeout(() => resolve(null), 3000))]);
+  }
+  if (!opened) throw stalled();
+  for (const attempt of attempts) attempt.then((other) => { if (other !== opened) other.close(); }, () => {});
+  return opened;
+}
 
 function connect() {
   if (db) return Promise.resolve(db);
   if (!account) return Promise.reject(new Error('No account is open'));
   opening ??= (async () => {
-    const req = indexedDB.open(`gachon-note:${account}`, 1);
-    req.onupgradeneeded = () => {
-      for (const name of ['records', 'blobs']) req.result.createObjectStore(name, { keyPath: 'id' });
-      req.result.createObjectStore('outbox');
-      req.result.createObjectStore('meta');
-    };
-    const opened = await wrap(req);
+    const opened = await openWithRetry(`gachon-note:${account}`);
     opened.onclose = () => { if (db === opened) db = null; };
     opened.onversionchange = () => {
       opened.close();

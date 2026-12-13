@@ -1,4 +1,4 @@
-const CACHE = 'gachon-note-v98';
+const CACHE = 'gachon-note-v99';
 const SHELL = [
   './', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest',
   ...['app', 'auth', 'audio', 'account', 'help', 'display', 'drive', 'editor', 'editor-config', 'editor-util', 'editor-tape', 'cropper', 'export', 'geometry', 'library', 'model', 'pdf', 'pdftext', 'popups', 'render', 'search', 'shapesnap', 'smooth', 'theme', 'theme-boot', 'status', 'store', 'sync', 'tabs', 'scribble', 'perfhud', 'lasso', 'textdoc', 'topscroll', 'util'].map((n) => `js/${n}.js`),
@@ -21,13 +21,17 @@ self.addEventListener('fetch', (e) => {
     })));
     return;
   }
-  e.respondWith(
-    fetch(e.request, { cache: 'no-cache' }).then((res) => {
+  e.respondWith((async () => {
+    const cached = await caches.match(e.request, { ignoreSearch: true });
+    const net = fetch(e.request, { cache: 'no-cache' }).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
       }
       return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+    });
+    e.waitUntil(net.catch(() => {}));
+    if (!cached) return net;
+    return Promise.race([net.catch(() => cached), new Promise((resolve) => setTimeout(() => resolve(cached), 2500))]);
+  })());
 });

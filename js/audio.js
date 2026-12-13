@@ -90,9 +90,13 @@ export async function createRecorder(docId, onPause = () => {}) {
     };
     saving = Promise.all([saving, new Promise((resolve) => {
       current.onstop = async () => {
-        const last = snapshot();
-        await writing;
-        await keep(last);
+        try {
+          const last = snapshot();
+          await writing;
+          await keep(last);
+        } catch (error) {
+          console.warn(error);
+        }
         unlock();
         resolve();
       };
@@ -162,9 +166,12 @@ export async function createRecorder(docId, onPause = () => {}) {
       document.removeEventListener('visibilitychange', visibility);
       removeEventListener('focus', resume);
       removeEventListener('pointerdown', resume, true);
-      if (!paused) finish(Date.now());
-      await saving;
-      release();
+      try {
+        if (!paused) finish(Date.now());
+        await Promise.race([saving, new Promise((resolve) => setTimeout(resolve, 10000))]);
+      } finally {
+        release();
+      }
     }
   };
 }
