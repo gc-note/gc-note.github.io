@@ -1553,6 +1553,36 @@ export function openEditor(root, docId, startPage) {
     draw();
   }
 
+  async function savePhoto(held) {
+    const item = store.get(held.id);
+    if (!item) return;
+    const entry = loadImage(item.blob);
+    const img = entry.img ?? await entry.promise;
+    const [cx, cy, cw, ch] = item.crop ?? [0, 0, 1, 1];
+    const w = Math.max(1, Math.round(cw * img.naturalWidth));
+    const h = Math.max(1, Math.round(ch * img.naturalHeight));
+    const canvas = el('canvas', { width: w, height: h });
+    const ctx = canvas.getContext('2d');
+    if (item.flip) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(img, cx * img.naturalWidth, cy * img.naturalHeight, w, h, 0, 0, w, h);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    canvas.width = 0;
+    if (!blob) { toast('Could not save the image'); return; }
+    const file = new File([blob], 'G-Note image.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return;
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+      }
+    }
+    download(blob, 'G-Note image.png');
+  }
+
   function renderSelection() {
     const list = !prefs.tool && !placing && selection.size ? selected() : [];
     if (!list.length) propsOpen = false;
@@ -1571,7 +1601,8 @@ export function openEditor(root, docId, startPage) {
     if (list.length === 1 && photo.type === 'image') {
       parts.push(
         el('button', { onclick: () => cropPhoto(photo) }, icon('crop'), 'Crop'),
-        el('button', { onclick: () => { const now = store.get(photo.id); if (now) commit([{ ...now, flip: !now.flip }]); draw(); } }, icon('flip'), 'Flip'));
+        el('button', { onclick: () => { const now = store.get(photo.id); if (now) commit([{ ...now, flip: !now.flip }]); draw(); } }, icon('flip'), 'Flip'),
+        el('button', { onclick: () => savePhoto(photo) }, icon('download'), 'Save'));
     }
     if (stylable) parts.push(el('button', { class: propsOpen ? 'on' : '', 'aria-label': 'Properties', title: 'Properties', onclick: () => { propsOpen = !propsOpen; renderSelection(); } }, icon('properties')));
     const moment = recordedMoment();
