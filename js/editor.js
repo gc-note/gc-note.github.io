@@ -133,8 +133,7 @@ export function openEditor(root, docId, startPage) {
 
   const base = el('canvas', { class: 'layer' });
   const live = el('canvas', { class: 'layer' });
-  const photos = el('canvas', { class: 'photos' });
-  const stage = el('div', { class: 'stage' }, base, photos, live);
+  const stage = el('div', { class: 'stage' }, base, live);
   const side = el('aside', { class: 'side', hidden: true });
   const pageChip = el('button', { class: 'page-chip', onclick: openJump });
   const jumper = el('form', { class: 'jumper', hidden: true, onsubmit: jump },
@@ -1007,7 +1006,7 @@ export function openEditor(root, docId, startPage) {
 
   function onResize() {
     if (!stage.clientWidth || !stage.clientHeight) return;
-    for (const canvas of [base, photos, live]) {
+    for (const canvas of [base, live]) {
       canvas.width = stage.clientWidth * devicePixelRatio;
       canvas.height = stage.clientHeight * devicePixelRatio;
     }
@@ -1220,14 +1219,6 @@ export function openEditor(root, docId, startPage) {
       ctx.save();
       ctx.translate(slot.x, slot.y);
       ctx.fillStyle = p.color;
-      const warm = () => {
-        if (isBoard || display.theme !== 'warm') return;
-        ctx.save();
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.fillStyle = '#f6e9c9';
-        ctx.fillRect(0, 0, p.w, p.h);
-        ctx.restore();
-      };
       if (p.infinite) {
         ctx.fillRect(area.x, area.y, area.w, area.h);
         drawTemplate(ctx, p, area);
@@ -1242,7 +1233,6 @@ export function openEditor(root, docId, startPage) {
           const detail = details.get(p.id);
           if (detail && detail.blob === p.bg.blob && detail.n === p.bg.n) ctx.drawImage(detail.canvas, detail.x, detail.y, detail.w, detail.h);
         } else drawTemplate(ctx, p, { x: 0, y: 0, w: p.w, h: p.h });
-        warm();
       }
       for (const item of items(p.id)) {
         if (textEditor?.id === item.id) continue;
@@ -1273,43 +1263,9 @@ export function openEditor(root, docId, startPage) {
     liveFrame ||= requestAnimationFrame(paintLive);
   }
 
-  function paintPhotos() {
-    const on = !isBoard && display.theme === 'dark';
-    if (!on && photos.hidden) return [];
-    const ctx = prepare(photos);
-    photos.hidden = !on;
-    if (!on) return [];
-    const covered = [];
-    const pending = gesture?.type === 'draw' || gesture?.type === 'shape' ? gesture : null;
-    for (const slot of visibleSlots()) {
-      const list = items(slot.page.id).flatMap((i) => (textEditor?.id === i.id ? [] : preview?.get(i.id) ?? [i]));
-      if (pending?.slot.page.id === slot.page.id) list.push(pending.item);
-      list.forEach((image, index) => {
-        if (image.type !== 'image') return;
-        ctx.save();
-        ctx.translate(slot.x, slot.y);
-        ctx.beginPath();
-        ctx.rect(0, 0, slot.page.w, slot.page.h);
-        ctx.clip();
-        ctx.beginPath();
-        ctx.rect(image.x, image.y, image.w, image.h);
-        ctx.clip();
-        for (const above of list.slice(index)) {
-          ctx.globalAlpha = above.type === 'audio' ? 0.4 : above.type === 'tape' && revealed.has(above.id) ? 0.12 : 1;
-          if (above === pending?.item && above.type === 'stroke') drawStroke(ctx, above, true);
-          else drawItem(ctx, above, draw, false, above.type === 'link' ? linkLabel(above) : undefined);
-        }
-        ctx.restore();
-        covered.push([slot.x + image.x, slot.y + image.y, image.w, image.h]);
-      });
-    }
-    return covered;
-  }
-
   function paintLive() {
     cancelAnimationFrame(liveFrame);
     liveFrame = 0;
-    const covered = paintPhotos();
     const ctx = prepare(live);
     live.style.mixBlendMode = (gesture?.type === 'draw' && gesture.item.tool === 'hl') || (gesture?.type === 'mark' && gesture.tool === 'mark-hl') ? 'multiply' : '';
     ctx.lineWidth = 1.2 / view.s;
@@ -1317,12 +1273,6 @@ export function openEditor(root, docId, startPage) {
     if (gesture?.type === 'draw' || gesture?.type === 'shape') {
       const { slot, item } = gesture;
       ctx.save();
-      for (const [x, y, w, h] of covered) {
-        ctx.beginPath();
-        ctx.rect(-1e5, -1e5, 2e5, 2e5);
-        ctx.rect(x, y, w, h);
-        ctx.clip('evenodd');
-      }
       ctx.translate(slot.x, slot.y);
       if (!isBoard) {
         ctx.beginPath();
