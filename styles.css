@@ -439,3 +439,4 @@ html { overscroll-behavior: none; }
 .scribble-level[hidden] { display: none; }
 .scribble-level input { flex: 1; min-width: 0; }
 .scribble-level small { color: var(--muted, #6b7280); }
+body.top-armed #app { position: fixed; inset: 0; height: auto; }

@@ -3,6 +3,7 @@ import { el } from './util.js';
 export function watchTopTap(onTap, signal) {
   const spacer = el('div', { class: 'top-spacer' });
   document.body.append(spacer);
+  document.body.classList.add('top-armed');
   let touching = false;
   let timer = 0;
   const HOME = 300;
@@ -36,6 +37,7 @@ export function watchTopTap(onTap, signal) {
     clearTimeout(settle);
     clearInterval(keep);
     spacer.remove();
+    document.body.classList.remove('top-armed');
     scrollTo(0, 0);
   });
 }
