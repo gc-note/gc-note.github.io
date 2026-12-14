@@ -207,7 +207,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   const pagesButton = isBoard ? null : el('button', {
     class: 'pages-button', 'aria-label': 'Pages', title: 'Pages',
     onclick: (e) => pagesMenu(e.currentTarget)
-  }, icon('pages'), el('span', {}, 'Pages'));
+  }, icon('page-blank'), el('span', {}, 'Pages'));
     const moreButton = bare('more', 'More', (e) => moreMenu(e.currentTarget));
   const extras = el('div', { class: 'extras' },
     pagesButton,
@@ -2989,7 +2989,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     const close = popover(anchor, 'settings-menu more-menu',
       row('page-add', 'Add page', () => addMenu({ currentTarget: anchor })),
       row('page-delete', 'Delete page', deletePage),
-      row('pages', 'Page list', () => togglePanel('pages')),
+      row('page-list', 'Page list', () => togglePanel('pages')),
       row(marked ? 'bookmark-on' : 'bookmark', marked ? 'Remove bookmark' : 'Bookmark', () => { if (page) commit([{ ...page, bookmark: !marked }]); }),
       row('recent', 'Bookmarks', () => toggleRight('bookmarks')),
       row('text-size', 'View', () => displayPopup(anchor, applyDisplay)),
