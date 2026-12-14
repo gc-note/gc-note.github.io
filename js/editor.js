@@ -236,12 +236,13 @@ export function openEditor(root, docId, startPage, memo = null) {
     expandButton.replaceChildren(icon(memoFull ? 'fit-shrink' : 'fit-expand'));
     memo.onFull(memoFull);
   });
-  const flowButton = compact ? iconButton('view-horizontal', 'Book view', () => {
+  const flowButton = compact ? iconButton('view-vertical', 'Book view', () => {
     bookMode = !bookMode;
     flowButton.classList.toggle('on', bookMode);
-    flowButton.setAttribute('aria-label', bookMode ? 'Horizontal view' : 'Book view');
-    flowButton.replaceChildren(icon(bookMode ? 'view-two' : 'view-horizontal'));
+    flowButton.setAttribute('aria-label', bookMode ? 'Vertical view' : 'Book view');
+    flowButton.replaceChildren(icon(bookMode ? 'view-two' : 'view-vertical'));
     stopMomentum();
+    relayout();
     view.s = fitScale();
     showBook(Math.max(0, layout.findIndex((l) => l.page.id === page?.id)), false);
   }) : null;
@@ -1011,7 +1012,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   const slotAt = ([x, y]) => (isBoard ? layout[0]
     : layout.find((l) => x >= l.x && x <= l.x + l.page.w && y >= l.y && y <= l.y + l.page.h));
 
-  const flow = () => (isBoard ? 'board' : compact ? 'horizontal' : display.flow);
+  const flow = () => (isBoard ? 'board' : compact ? (bookMode ? 'horizontal' : 'vertical') : display.flow);
 
   function relayout() {
     const pages = pagesOf(docId);
@@ -1053,7 +1054,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       ? (center ? (space - length) / 2 : MARGIN)
       : Math.min(MARGIN, Math.max(space - length - MARGIN, value)));
     const single = layout.length === 1;
-    if (compact) {
+    if (compact && bookMode) {
       const shown = (bookMode && memoFull ? unit.w * 2 + PAGE_GAP : unit.w) * view.s;
       const pad = Math.max(MARGIN, (stage.clientWidth - shown) / 2);
       const length = content.w * view.s;
@@ -1148,6 +1149,17 @@ export function openEditor(root, docId, startPage, memo = null) {
   let tween = 0;
   function showBook(index, animate) {
     if (!layout.length) return;
+    if (!bookMode) {
+      const slot = layout[Math.max(0, Math.min(layout.length - 1, index))];
+      cancelAnimationFrame(tween);
+      view.x = (stage.clientWidth - unit.w * view.s) / 2;
+      view.y = FIT_GAP - slot.y * view.s;
+      setCurrent(slot.page);
+      clamp();
+      draw();
+      renderBackgrounds();
+      return;
+    }
     const step = bookMode && memoFull ? 2 : 1;
     const a = Math.max(0, Math.min(layout.length - 1, step === 2 ? index - (index % 2) : index));
     const last = Math.min(layout.length - 1, a + step - 1);
@@ -1212,7 +1224,13 @@ export function openEditor(root, docId, startPage, memo = null) {
     size = { w: stage.clientWidth, h: stage.clientHeight };
     if (compact) {
       view.s = fitScale();
-      showBook(first ? 0 : bookAt, false);
+      if (bookMode || first) showBook(first ? 0 : bookAt, false);
+      else {
+        view.x = (stage.clientWidth - unit.w * view.s) / 2;
+        clamp();
+        draw();
+        renderBackgrounds();
+      }
       return;
     }
     if (first) {
@@ -1272,6 +1290,7 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function fitScale() {
     const width = (stage.clientWidth - FIT_GAP * 2) / unit.w;
+    if (compact && !bookMode) return (stage.clientWidth - FIT_GAP * 2) / unit.w;
     if (compact) {
       const across = bookMode && memoFull && layout.length > 1 ? unit.w * 2 + PAGE_GAP : unit.w;
       return Math.min((stage.clientWidth - FIT_GAP * 2) / across, (stage.clientHeight - FIT_GAP * 2) / unit.h);
