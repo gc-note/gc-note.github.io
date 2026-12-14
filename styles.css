@@ -514,11 +514,13 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .memo-list .empty { color: var(--muted, #667); padding: 6px 8px; }
 
 
-.sticker-pop { z-index: 7; width: min(400px, calc(100% - 16px)); max-height: min(75%, 480px); overflow: auto; gap: 10px; }
-.sticker-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
-.sticker-tile { aspect-ratio: 1; padding: 3px; border: 0; background: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 26px; color: var(--blue); }
-.sticker-tile img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .sticker-tile:active { background: var(--tint); }
 .sticker-add { border: 1.5px dashed var(--line); }
 .sticker-mine { border-top: 1px solid var(--line); padding-top: 8px; }
 .sticker-pop > * { flex-shrink: 0; }
+
+.sticker-pop { z-index: 7; width: 424px; max-width: calc(100% - 16px); max-height: min(75%, 480px); overflow-y: auto; overflow-x: hidden; flex-direction: column; gap: 10px; box-sizing: border-box; }
+.sticker-grid { display: grid; grid-template-columns: repeat(8, 44px); gap: 6px; justify-content: space-between; }
+.sticker-tile { width: 44px; height: 44px; min-width: 0; padding: 4px; margin: 0; border: 0; background: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 26px; color: var(--blue); box-sizing: border-box; overflow: hidden; }
+.sticker-tile img { width: 36px; height: 36px; object-fit: contain; pointer-events: none; display: block; }
+.sticker-pop .sticker-add { border: 1.5px dashed var(--line); }
