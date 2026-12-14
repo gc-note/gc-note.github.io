@@ -521,3 +521,4 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .sticker-tile:active { background: var(--tint); }
 .sticker-add { border: 1.5px dashed var(--line); }
 .sticker-mine { border-top: 1px solid var(--line); padding-top: 8px; }
+.sticker-pop > * { flex-shrink: 0; }
