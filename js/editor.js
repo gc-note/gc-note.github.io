@@ -1049,7 +1049,7 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function clamp() {
     if (isBoard || !layout.length) return;
-    const fitAxis = (value, length, space, center) => (length <= space - MARGIN * 2
+    const fitAxis = (value, length, space, center) => (length <= space + 1
       ? (center ? (space - length) / 2 : MARGIN)
       : Math.min(MARGIN, Math.max(space - length - MARGIN, value)));
     const single = layout.length === 1;
