@@ -235,12 +235,14 @@ export function openEditor(root, docId, startPage, memo = null) {
     expandButton.setAttribute('aria-label', memoFull ? 'Split the screen' : 'Fill the screen');
     expandButton.replaceChildren(icon(memoFull ? 'fit-shrink' : 'fit-expand'));
     memo.onFull(memoFull);
+    spareSoon();
   });
   const flowButton = compact ? iconButton('view-vertical', 'Book view', () => {
     bookMode = !bookMode;
     flowButton.classList.toggle('on', bookMode);
     flowButton.setAttribute('aria-label', bookMode ? 'Vertical view' : 'Book view');
     flowButton.replaceChildren(icon(bookMode ? 'view-two' : 'view-vertical'));
+    spareSoon();
     stopMomentum();
     relayout();
     view.s = fitScale();
@@ -1538,15 +1540,15 @@ export function openEditor(root, docId, startPage, memo = null) {
     const h = slot.page.h;
     const left = ctx.createLinearGradient(spine - reach, 0, spine, 0);
     left.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    left.addColorStop(1, 'rgba(0, 0, 0, .16)');
+    left.addColorStop(1, 'rgba(0, 0, 0, .09)');
     ctx.fillStyle = left;
     ctx.fillRect(spine - reach, top, reach, h);
     const right = ctx.createLinearGradient(spine, 0, spine + reach, 0);
-    right.addColorStop(0, 'rgba(0, 0, 0, .16)');
+    right.addColorStop(0, 'rgba(0, 0, 0, .09)');
     right.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = right;
     ctx.fillRect(spine, top, reach, h);
-    ctx.fillStyle = 'rgba(0, 0, 0, .18)';
+    ctx.fillStyle = 'rgba(0, 0, 0, .1)';
     ctx.fillRect(spine - 0.5, top, 1, h);
   }
 
@@ -1699,10 +1701,14 @@ export function openEditor(root, docId, startPage, memo = null) {
     const pages = pagesOf(docId);
     let blank = 0;
     while (blank < pages.length && !itemsOf(pages[pages.length - 1 - blank].id).length) blank++;
-    if (!blank) store.put([newPage(docId, pages.at(-1).order + 1, MEMO_PAGE)]);
-    else if (blank > 1) {
-      const extra = pages.slice(pages.length - blank + 1).filter((p) => p.id !== page?.id);
-      if (extra.length === blank - 1) store.put(extra.map((p) => ({ id: p.id, kind: p.kind, del: true })));
+    const filled = pages.length - blank;
+    const want = bookMode && memoFull && (filled + 1) % 2 ? 2 : 1;
+    if (blank < want) {
+      const last = pages.at(-1).order;
+      store.put(Array.from({ length: want - blank }, (_, n) => newPage(docId, last + n + 1, MEMO_PAGE)));
+    } else if (blank > want) {
+      const extra = pages.slice(pages.length - blank + want).filter((p) => p.id !== page?.id);
+      if (extra.length === blank - want) store.put(extra.map((p) => ({ id: p.id, kind: p.kind, del: true })));
     }
   }, 500);
 
