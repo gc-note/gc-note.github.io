@@ -29,13 +29,11 @@ import { fitText, shrink, clock, round } from './editor-util.js';
 import { createTapes } from './editor-tape.js';
 
 const sessions = new Map();
-let sharedMode = 'annotate';
 let clipboard = [];
 let pageClip = null;
 
 export function openEditor(root, docId, startPage, memo = null) {
   const compact = Boolean(memo);
-  let mode = compact ? 'annotate' : sharedMode;
   let locked = false;
   let noteSession = null;
   const abort = new AbortController();
@@ -115,7 +113,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   const pop = el('div', { class: 'pop', hidden: true });
   const dot = el('button', { class: 'dot', 'aria-label': 'Tool settings', onclick: () => { popOpen = !popOpen; renderOptions(); } });
   const isBoard = store.get(docId).type === 'whiteboard';
-  if (isBoard && MARKS.some(([id]) => id === prefs.tool)) prefs.tool = null;
+  if (MARKS.some(([id]) => id === prefs.tool)) prefs.tool = null;
   const toolButton = ([id, label]) => el('button', {
     'data-tool': id,
     'aria-label': label,
@@ -168,15 +166,22 @@ export function openEditor(root, docId, startPage, memo = null) {
       }
     }, tinted('pen'))
     : null;
+  const clipButton = compact ? null : el('button', { class: 'iconic clip-button', 'aria-label': 'Copy Area', title: 'Copy Area', onclick: () => setClip(!clipMode) }, icon('clip'));
+  const toolOf = (id) => TOOLS.find(([tool]) => tool === id);
+  const tile = (name, label, onclick) => el('button', { class: 'iconic tile', onclick }, icon(name), el('span', {}, label));
+  const insertButton = compact ? null : el('button', {
+    class: 'iconic insert-button', 'aria-label': 'Insert', title: 'Insert',
+    onclick: (e) => openInsert(e.currentTarget)
+  }, icon('add'));
   const toolbar = el('div', { class: 'tools' }, ...(compact
     ? [penButton, toolButton(['eraser', 'Eraser']), toolButton(['text', 'Text Box']), iconButton('photo', 'Photo', addImage), stickerButton()]
     : [
-      TOOLS.map(toolButton),
+      ['pen', 'hl', 'eraser', 'shape', 'tape'].map((id) => toolButton(toolOf(id))),
       el('span', { class: 'divider' }),
-      isBoard ? null : MARKS.map(toolButton),
-      placeButton('memo', 'Memo'),
-      iconButton('photo', 'Photo', addImage),
-      stickerButton()]));
+      toolButton(toolOf('lasso')),
+      clipButton,
+      el('span', { class: 'divider' }),
+      insertButton]));
   if (compact) {
     penButton.addEventListener('pointerdown', () => {
       clearTimeout(penHold);
@@ -195,47 +200,21 @@ export function openEditor(root, docId, startPage, memo = null) {
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) penButton.addEventListener(type, () => clearTimeout(penHold));
     penButton.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  const clipButton = compact ? null : el('button', { class: 'iconic clip-button', 'aria-label': 'Copy Area', title: 'Copy Area', onclick: () => setClip(!clipMode) }, icon('clip'));
   const recordButton = iconButton('record', 'Record', toggleRecording);
   const redoButton = iconButton('redo', 'Redo', () => history(redoStack, undoStack, 'after'));
   const undoButton = iconButton('undo', 'Undo', () => history(undoStack, redoStack, 'before'));
   const bare = (name, label, onclick) => el('button', { class: 'bare', 'aria-label': label, title: label, onclick }, icon(name));
-  const pageTools = el('div', { class: 'tools' },
-    iconButton('page-add', 'Add Page', addMenu),
-    iconButton('page-delete', 'Delete Page', deletePage),
-    isBoard ? null : placeButton('link', 'Link'),
-    iconButton('more', 'More page options', pageMenu));
-  const pills = el('div', { class: 'pills' }, [['annotate', 'Annotate'], ['page', 'Page']]
-    .filter(([id]) => id === 'annotate' || !isBoard)
-    .map(([id, label]) => el('button', { 'data-mode': id, onclick: () => setMode(id) }, label)));
-  let bookmarkHold = 0;
-  let bookmarkHeld = false;
-  const bookmarkButton = el('button', {
-    class: 'bare', 'aria-label': 'Bookmark', title: 'Bookmark',
-    onpointerdown: () => {
-      bookmarkHeld = false;
-      clearTimeout(bookmarkHold);
-      bookmarkHold = setTimeout(() => { bookmarkHeld = true; toggleRight('bookmarks'); }, 450);
-    },
-    onpointerup: () => clearTimeout(bookmarkHold),
-    onpointerleave: () => clearTimeout(bookmarkHold),
-    oncontextmenu: (e) => e.preventDefault(),
-    onclick: () => {
-      if (!bookmarkHeld && page) commit([{ ...page, bookmark: !page.bookmark }]);
-      bookmarkHeld = false;
-    }
-  }, icon('bookmark'));
+  const pagesButton = isBoard ? null : el('button', {
+    class: 'pages-button', 'aria-label': 'Pages', title: 'Pages',
+    onclick: (e) => pagesMenu(e.currentTarget)
+  }, icon('pages'), el('span', {}, 'Pages'));
+  const pills = el('div', { class: 'pills' }, pagesButton);
   const moreButton = bare('more', 'More', (e) => moreMenu(e.currentTarget));
   const extras = el('div', { class: 'extras' },
-    isBoard ? null : [
-      bare('search', 'Search', () => toggleRight('search')),
-      bookmarkButton,
-      el('button', { class: 'bare list-button', 'aria-label': 'Bookmark list', title: 'Bookmark list', onclick: () => toggleRight('bookmarks') }, '▾'),
-      bare('text-size', 'View Settings', (e) => displayPopup(e.currentTarget, applyDisplay))],
+    isBoard ? null : bare('search', 'Search', () => toggleRight('search')),
     moreButton);
   const lead = el('div', { class: 'lead' },
     bare('back', 'My Files', () => { location.hash = ''; }),
-    isBoard ? null : bare('pages', 'Page Thumbnails', () => togglePanel('pages')),
     syncBadge(signal));
   const modes = el('div', { class: 'bar modes' }, lead, pills, extras);
   const tabs = compact ? { node: null, render() {} } : tabStrip(docId);
@@ -255,7 +234,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   root.replaceChildren(el('div', { class: `editor${compact ? ' compact' : ''}` },
     ...(compact ? [memoBar, el('div', { class: 'bar sub tool-bar' }, toolbar)] : [
       modes,
-      el('div', { class: 'bar sub tool-bar' }, el('div', { class: 'fixed lead-tools' }, clipButton), toolbar, pageTools,
+      el('div', { class: 'bar sub tool-bar' }, toolbar,
         el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton, redoButton)),
       tabs.node]),
     el('div', { class: 'body' }, side, stage, el('aside', { class: 'side right', hidden: true })),
@@ -778,12 +757,6 @@ export function openEditor(root, docId, startPage, memo = null) {
     renderBackgrounds();
   }
 
-  function updateBookmark() {
-    const on = Boolean(page?.bookmark);
-    bookmarkButton.replaceChildren(icon(on ? 'bookmark-on' : 'bookmark'));
-    bookmarkButton.setAttribute('aria-pressed', String(on));
-  }
-
   async function keepAwake() {
     if (!display.awake || isBoard) {
       wake?.release().catch(() => {});
@@ -939,23 +912,6 @@ export function openEditor(root, docId, startPage, memo = null) {
     seekBar.style.top = `${fit(y)}px`;
   }
 
-  function setMode(next) {
-    mode = isBoard || compact ? 'annotate' : next;
-    if (!compact) sharedMode = mode;
-    popOpen = false;
-    placing = null;
-    closeNote();
-    if (mode !== 'annotate') {
-      finishText();
-      prefs.tool = null;
-      savePrefs();
-    }
-    for (const button of pills.children) button.classList.toggle('on', button.dataset.mode === mode);
-    toolbar.hidden = mode !== 'annotate';
-    pageTools.hidden = mode !== 'page';
-    renderOptions();
-  }
-
   function showChip() {
     if (isBoard || !page) return;
     const pages = pagesOf(docId);
@@ -1071,7 +1027,6 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (!next || next.id === page?.id) return;
     page = next;
     markThumb();
-    updateBookmark();
     saveLocation();
   }
 
@@ -2035,6 +1990,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     }
+    insertButton?.classList.toggle('on', tool === 'text' || Boolean(placing));
     hint.hidden = !placing;
     hint.textContent = `Tap where you want to insert ${placing === 'link' ? 'link' : 'note'}`;
     const dotted = tool === 'pen' || tool === 'hl' || tool === 'eraser' || tool === 'tape';
@@ -2043,7 +1999,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       toolbar.querySelector(`[data-tool="${tool}"]`).after(dot);
       dot.style.background = tool === 'eraser' ? '#9ca3af' : tool === 'tape' ? tapes.tapePaint() : prefs[colorKey];
     } else dot.remove();
-    pop.hidden = !(dotted && popOpen && mode === 'annotate');
+    pop.hidden = !(dotted && popOpen);
     pop.classList.toggle('tape-pop', tool === 'tape');
     if (pop.hidden) tapes.endDeleting();
     if (!pop.hidden) {
@@ -2075,9 +2031,8 @@ export function openEditor(root, docId, startPage, memo = null) {
     }
     const parts = [];
     const choosing = !tool && selection.size;
-    const drawing = mode === 'annotate' && (tool === 'shape' || tool === 'text');
+    const drawing = tool === 'shape' || tool === 'text';
     if (drawing) parts.push(swatches('color'));
-    if (mode === 'annotate' && tool === 'mark-hl') parts.push(swatches('markColor', MARKER_COLORS));
     if (drawing) parts.push(slider('Thickness', 'size', 0.5, 10, 0.5));
     if (drawing && tool === 'shape') {
       parts.push(el('select', { onchange: (e) => { prefs.shape = e.target.value; savePrefs(); } },
@@ -3011,6 +2966,37 @@ export function openEditor(root, docId, startPage, memo = null) {
       el('div', { class: 'menu-row' }, button('Move earlier', () => movePage(-1), at <= 0), button('Move later', () => movePage(1), at >= pages.length - 1)));
   }
 
+  function openInsert(anchor) {
+    const pick = (action) => () => { close(); action(); };
+    const place = (kind, label) => {
+      const button = placeButton(kind, label);
+      button.classList.add('tile');
+      button.append(el('span', {}, label));
+      button.addEventListener('click', () => close());
+      return button;
+    };
+    const close = popover(anchor, 'insert-tray',
+      tile('text', 'Text Box', pick(() => setTool('text'))),
+      tile('photo', 'Photo', pick(addImage)),
+      tile('sticker', 'Stickers', pick(() => stickers.toggle(insertButton, stage))),
+      place('memo', 'Memo'),
+      isBoard ? null : place('link', 'Link'));
+  }
+
+  function pagesMenu(anchor) {
+    const marked = Boolean(page?.bookmark);
+    const row = (name, label, action) => el('button', { onclick: () => { close(); action(); } }, icon(name), label);
+    const close = popover(anchor, 'settings-menu more-menu',
+      row('page-add', 'Add page', () => addMenu({ currentTarget: anchor })),
+      row('page-delete', 'Delete page', deletePage),
+      row('pages', 'Page list', () => togglePanel('pages')),
+      row(marked ? 'bookmark-on' : 'bookmark', marked ? 'Remove bookmark' : 'Bookmark', () => { if (page) commit([{ ...page, bookmark: !marked }]); }),
+      row('recent', 'Bookmarks', () => toggleRight('bookmarks')),
+      row('text-size', 'View', () => displayPopup(anchor, applyDisplay)),
+      el('hr', {}),
+      row('properties', 'Page options', () => pageMenu({ currentTarget: anchor })));
+  }
+
   async function runExport(action) {
     toast('Exporting');
     try {
@@ -3326,7 +3312,6 @@ export function openEditor(root, docId, startPage, memo = null) {
     }
     for (const id of selection) if (!store.get(id)) selection.delete(id);
     tabs.render();
-    updateBookmark();
     if (right === 'bookmarks' && !rightSide.contains(document.activeElement?.closest('input'))) renderRight();
     if (first) fit();
     else clamp();
@@ -3344,8 +3329,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   relayout();
   observer.observe(stage);
   updateHistoryButtons();
-  setMode(mode);
-  updateBookmark();
+  renderOptions();
   applyDisplay();
   if (!isBoard && !compact) watchTopTap(topTap, signal);
   if (!compact) initHud(signal);
