@@ -513,4 +513,3 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .memo-list button:active { background: var(--tint); }
 .memo-list .empty { color: var(--muted, #667); padding: 6px 8px; }
 
-.editor.compact .stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent 15%, rgba(0, 0, 0, calc(var(--turn, 0) * .1)) 50%, transparent 85%); }

@@ -227,31 +227,16 @@ export function openEditor(root, docId, startPage, memo = null) {
   const modes = el('div', { class: 'bar modes' }, lead, pills, extras);
   const tabs = compact ? { node: null, render() {} } : tabStrip(docId);
   let memoFull = false;
-  let bookMode = false;
-  let bookAt = 0;
   const expandButton = iconButton('fit-expand', 'Fill the screen', () => {
     memoFull = !memoFull;
     expandButton.classList.toggle('on', memoFull);
     expandButton.setAttribute('aria-label', memoFull ? 'Split the screen' : 'Fill the screen');
     expandButton.replaceChildren(icon(memoFull ? 'fit-shrink' : 'fit-expand'));
     memo.onFull(memoFull);
-    spareSoon();
   });
-  const flowButton = compact ? iconButton('view-vertical', 'Book view', () => {
-    bookMode = !bookMode;
-    flowButton.classList.toggle('on', bookMode);
-    flowButton.setAttribute('aria-label', bookMode ? 'Vertical view' : 'Book view');
-    flowButton.replaceChildren(icon(bookMode ? 'view-two' : 'view-vertical'));
-    spareSoon();
-    stopMomentum();
-    relayout();
-    view.s = fitScale();
-    showBook(Math.max(0, layout.findIndex((l) => l.page.id === page?.id)), false);
-  }) : null;
   const memoBar = compact ? el('div', { class: 'bar memo-bar' },
     expandButton, undoButton, redoButton, el('span', { class: 'grow' }),
     iconButton('trash', 'Delete note', () => memo.onRemove()),
-    flowButton,
     el('button', { class: 'bare memo-close', 'aria-label': 'Close note', title: 'Close', onclick: () => memo.onClose() }, '\u00d7')) : null;
 
   root.replaceChildren(el('div', { class: `editor${compact ? ' compact' : ''}` },
@@ -1013,22 +998,21 @@ export function openEditor(root, docId, startPage, memo = null) {
   const slotAt = ([x, y]) => (isBoard ? layout[0]
     : layout.find((l) => x >= l.x && x <= l.x + l.page.w && y >= l.y && y <= l.y + l.page.h));
 
-  const flow = () => (isBoard ? 'board' : compact ? (bookMode ? 'horizontal' : 'vertical') : display.flow);
+  const flow = () => (isBoard ? 'board' : compact ? (memoFull ? 'two' : 'vertical') : display.flow);
 
   function relayout() {
     const pages = pagesOf(docId);
     const width = isBoard ? 0 : Math.max(0, ...pages.map((p) => p.w));
     const height = isBoard ? 0 : Math.max(0, ...pages.map((p) => p.h));
     unit = { w: width, h: height };
-    const gap = compact && bookMode ? 0 : PAGE_GAP;
     if (flow() === 'horizontal') {
       let x = 0;
       layout = pages.map((p) => {
         const slot = { page: p, x, y: (height - p.h) / 2 };
-        x += p.w + gap;
+        x += p.w + PAGE_GAP;
         return slot;
       });
-      content = { w: Math.max(0, x - gap), h: height };
+      content = { w: Math.max(0, x - PAGE_GAP), h: height };
     } else if (flow() === 'two' && pages.length > 1) {
       let y = 0;
       layout = [];
@@ -1056,21 +1040,12 @@ export function openEditor(root, docId, startPage, memo = null) {
       ? (center ? (space - length) / 2 : MARGIN)
       : Math.min(MARGIN, Math.max(space - length - MARGIN, value)));
     const single = layout.length === 1;
-    if (compact && bookMode) {
-      const shown = (bookMode && memoFull ? unit.w * 2 : unit.w) * view.s;
-      const pad = Math.max(MARGIN, (stage.clientWidth - shown) / 2);
-      const length = content.w * view.s;
-      view.x = Math.min(pad, Math.max(stage.clientWidth - length - pad, view.x));
-      view.y = fitAxis(view.y, content.h * view.s, stage.clientHeight, true);
-      return;
-    }
     view.x = fitAxis(view.x, content.w * view.s, stage.clientWidth, flow() !== 'horizontal' || single);
     view.y = fitAxis(view.y, content.h * view.s, stage.clientHeight, flow() === 'horizontal' || single);
   }
 
   function visibleSlots(extra = 0) {
     if (isBoard) return layout;
-    if (compact && bookMode) return layout.filter((_, i) => shownPages.has(i));
     const top = -view.y / view.s;
     const bottom = top + stage.clientHeight / view.s;
     const left = -view.x / view.s;
@@ -1133,7 +1108,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (!slot) return;
     finishText();
     if (compact) {
-      showBook(layout.indexOf(slot), false);
+      showPage(layout.indexOf(slot));
       return;
     }
     if (!isBoard) {
@@ -1149,85 +1124,16 @@ export function openEditor(root, docId, startPage, memo = null) {
     renderBackgrounds();
   }
 
-  let tween = 0;
-  let flip = null;
-  const shownPages = new Set([0, 1]);
-  function showBook(index, animate) {
-    if (!layout.length) return;
-    if (!bookMode) {
-      const slot = layout[Math.max(0, Math.min(layout.length - 1, index))];
-      cancelAnimationFrame(tween);
-      view.x = (stage.clientWidth - unit.w * view.s) / 2;
-      view.y = FIT_GAP - slot.y * view.s;
-      setCurrent(slot.page);
-      clamp();
-      draw();
-      renderBackgrounds();
-      return;
-    }
-    const step = bookMode && memoFull ? 2 : 1;
-    const a = Math.max(0, Math.min(layout.length - 1, step === 2 ? index - (index % 2) : index));
-    const x0 = layout[a].x;
-    const x1 = x0 + step * unit.w;
-    const from = bookAt;
-    const toX = (stage.clientWidth - (x1 - x0) * view.s) / 2 - x0 * view.s;
-    const toY = (stage.clientHeight - unit.h * view.s) / 2;
-    cancelAnimationFrame(tween);
-    flip = null;
-    const range = (i) => { const out = []; for (let n = 0; n < step; n++) out.push(i + n); return out; };
-    const settle = () => {
-      flip = null;
-      bookAt = a;
-      shownPages.clear();
-      for (const i of range(a)) shownPages.add(i);
-      view.x = toX;
-      view.y = toY;
-      stage.style.removeProperty('--turn');
-      draw();
-      renderBackgrounds();
-    };
-    setCurrent(layout[a].page);
-    if (!animate || a === from) {
-      settle();
-      return;
-    }
-    const start = performance.now();
-    if (step === 2) {
-      bookAt = from;
-      flip = { a: from, dir: a > from ? 1 : -1, k: 0 };
-      const run = () => {
-        const t = Math.min(1, (performance.now() - start) / 480);
-        flip.k = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
-        draw();
-        if (t < 1) tween = requestAnimationFrame(run);
-        else settle();
-      };
-      tween = requestAnimationFrame(run);
-      return;
-    }
-    for (const i of range(a)) shownPages.add(i);
-    const fromX = view.x;
-    const fromY = view.y;
-    const run = () => {
-      const t = Math.min(1, (performance.now() - start) / 340);
-      const e = 1 - (1 - t) ** 3;
-      view.x = fromX + (toX - fromX) * e;
-      view.y = fromY + (toY - fromY) * e;
-      stage.style.setProperty('--turn', String(Math.sin(t * Math.PI)));
-      draw();
-      if (t < 1) tween = requestAnimationFrame(run);
-      else settle();
-    };
-    tween = requestAnimationFrame(run);
+  function showPage(index) {
+    const slot = layout[Math.max(0, Math.min(layout.length - 1, index))];
+    if (!slot) return;
+    view.x = (stage.clientWidth - unit.w * view.s) / 2;
+    view.y = FIT_GAP - slot.y * view.s;
+    setCurrent(slot.page);
+    clamp();
+    draw();
+    renderBackgrounds();
   }
-
-  function turn(dir) {
-    const step = bookMode && memoFull ? 2 : 1;
-    const next = bookAt + dir * step;
-    showBook(next >= 0 && next < layout.length ? next : bookAt, true);
-  }
-
-  const atFit = () => compact && Math.abs(view.s - fitScale()) < fitScale() * 0.03;
 
   function onResize() {
     if (!stage.clientWidth || !stage.clientHeight) return;
@@ -1239,14 +1145,9 @@ export function openEditor(root, docId, startPage, memo = null) {
     const ratio = first ? 1 : stage.clientWidth / size.w;
     size = { w: stage.clientWidth, h: stage.clientHeight };
     if (compact) {
+      relayout();
       view.s = fitScale();
-      if (bookMode || first) showBook(first ? 0 : bookAt, false);
-      else {
-        view.x = (stage.clientWidth - unit.w * view.s) / 2;
-        clamp();
-        draw();
-        renderBackgrounds();
-      }
+      showPage(first ? 0 : Math.max(0, layout.findIndex((l) => l.page.id === page?.id)));
       return;
     }
     if (first) {
@@ -1306,11 +1207,7 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function fitScale() {
     const width = (stage.clientWidth - FIT_GAP * 2) / unit.w;
-    if (compact && !bookMode) return (stage.clientWidth - FIT_GAP * 2) / unit.w;
-    if (compact) {
-      const across = bookMode && memoFull && layout.length > 1 ? unit.w * 2 : unit.w;
-      return Math.min((stage.clientWidth - FIT_GAP * 2) / across, (stage.clientHeight - FIT_GAP * 2) / unit.h);
-    }
+    if (compact) return (stage.clientWidth - FIT_GAP * 2) / unit.w;
     return layout.length === 1 || display.fit === 'page' ? Math.min(width, (stage.clientHeight - FIT_GAP * 2) / unit.h) : width;
   }
 
@@ -1496,70 +1393,10 @@ export function openEditor(root, docId, startPage, memo = null) {
     ctx.restore();
   }
 
-  function paintFlip(ctx, area) {
-    const { a, dir, k } = flip;
-    const w = unit.w;
-    const spine = layout[a].x + w;
-    const theta = k * Math.PI;
-    const squeeze = Math.abs(Math.cos(theta));
-    const at = (i, x, sx, shade) => {
-      const slot = layout[i];
-      if (!slot) return;
-      ctx.save();
-      ctx.translate(spine, 0);
-      ctx.scale(sx, 1);
-      ctx.translate(-spine, 0);
-      paintSlot(ctx, { ...slot, x }, area);
-      if (shade) {
-        ctx.fillStyle = `rgba(0, 0, 0, ${shade})`;
-        ctx.fillRect(x, slot.y, w, slot.page.h);
-      }
-      ctx.restore();
-    };
-    const left = spine - w;
-    if (dir > 0) {
-      at(a, left, 1);
-      at(a + 3, spine, 1);
-      if (k < 0.5) at(a + 1, spine, squeeze, 0.12 * Math.sin(theta));
-      else at(a + 2, left, squeeze, 0.12 * Math.sin(theta));
-    } else {
-      at(a - 2, left, 1);
-      at(a + 1, spine, 1);
-      if (k < 0.5) at(a, left, squeeze, 0.12 * Math.sin(theta));
-      else at(a - 1, spine, squeeze, 0.12 * Math.sin(theta));
-    }
-  }
-
-  function paintSpine(ctx) {
-    const a = bookAt;
-    const slot = layout[a];
-    if (!slot || !layout[a + 1]) return;
-    const spine = slot.x + slot.page.w;
-    const reach = 28;
-    const top = slot.y;
-    const h = slot.page.h;
-    const left = ctx.createLinearGradient(spine - reach, 0, spine, 0);
-    left.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    left.addColorStop(1, 'rgba(0, 0, 0, .09)');
-    ctx.fillStyle = left;
-    ctx.fillRect(spine - reach, top, reach, h);
-    const right = ctx.createLinearGradient(spine, 0, spine + reach, 0);
-    right.addColorStop(0, 'rgba(0, 0, 0, .09)');
-    right.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = right;
-    ctx.fillRect(spine, top, reach, h);
-    ctx.fillStyle = 'rgba(0, 0, 0, .1)';
-    ctx.fillRect(spine - 0.5, top, 1, h);
-  }
-
   function paint() {
     const ctx = prepare(base);
     const area = { x: -view.x / view.s, y: -view.y / view.s, w: stage.clientWidth / view.s, h: stage.clientHeight / view.s };
-    if (flip) paintFlip(ctx, area);
-    else {
-      for (const slot of visibleSlots()) paintSlot(ctx, slot, area);
-      if (compact && bookMode && memoFull) paintSpine(ctx);
-    }
+    for (const slot of visibleSlots()) paintSlot(ctx, slot, area);
     paintLive();
     placeWords();
     placeSelection();
@@ -1701,8 +1538,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     const pages = pagesOf(docId);
     let blank = 0;
     while (blank < pages.length && !itemsOf(pages[pages.length - 1 - blank].id).length) blank++;
-    const filled = pages.length - blank;
-    const want = bookMode && memoFull && (filled + 1) % 2 ? 2 : 1;
+    const want = 1;
     if (blank < want) {
       const last = pages.at(-1).order;
       store.put(Array.from({ length: want - blank }, (_, n) => newPage(docId, last + n + 1, MEMO_PAGE)));
@@ -2724,7 +2560,6 @@ export function openEditor(root, docId, startPage, memo = null) {
       return;
     }
     if (gesture) return;
-    if (flip) return;
     if (locked) {
       startPan(e, false);
       return;
@@ -2846,7 +2681,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       gesture.trail.push([e.timeStamp, at.x, at.y]);
       if (gesture.trail.length > 8) gesture.trail.shift();
       if (gesture.moved || !gesture.tappable) {
-        if (!(bookMode && atFit())) scrollBy(dx, dy);
+        scrollBy(dx, dy);
       }
     } else if (gesture.type === 'draw') {
       const coalesced = e.getCoalescedEvents?.() ?? [];
@@ -2972,16 +2807,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     else if (gesture.type === 'pan') {
       const { tappable, moved: dragged, time, trail } = gesture;
       if (tappable && !dragged && e.timeStamp - time < 450) tapSelect(toWorld(e));
-      else if (dragged && bookMode && atFit()) {
-        const end = trail.at(-1);
-        const start = trail.find((p) => end[0] - p[0] < 160 && p !== end) ?? trail.at(-2);
-        const speed = start && end[0] > start[0] ? (end[1] - start[1]) / (end[0] - start[0]) : 0;
-        const shift = end[1] - gesture.from.x;
-        const away = Math.abs(shift) > 50 || Math.abs(speed) > 0.45;
-        const dir = Math.abs(speed) > 0.45 ? -Math.sign(speed) : -Math.sign(shift);
-        if (away) turn(dir);
-        else showBook(bookAt, true);
-      } else if (dragged && e.pointerType !== 'mouse') {
+      else if (dragged && e.pointerType !== 'mouse') {
         const end = trail.at(-1);
         const start = trail.find((p) => end[0] - p[0] < 100 && p !== end) ?? trail.at(-2);
         const dt = start ? end[0] - start[0] : 0;
