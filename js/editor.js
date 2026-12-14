@@ -2991,7 +2991,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       row('page-delete', 'Delete page', deletePage),
       row('pages', 'Page list', () => togglePanel('pages')),
       row(marked ? 'bookmark-on' : 'bookmark', marked ? 'Remove bookmark' : 'Bookmark', () => { if (page) commit([{ ...page, bookmark: !marked }]); }),
-      row('bookmarks', 'Bookmarks', () => toggleRight('bookmarks')),
+      row('recent', 'Bookmarks', () => toggleRight('bookmarks')),
       row('text-size', 'View', () => displayPopup(anchor, applyDisplay)),
       el('hr', {}),
       row('properties', 'Page options', () => pageMenu({ currentTarget: anchor })));
