@@ -17,6 +17,7 @@ import { smoothStroke, smoothingControl } from './smooth.js';
 import { themeControl } from './theme.js';
 import { bounds, hits, densify, dist, transform, cluster } from './geometry.js';
 import { createRecorder, createPlayer } from './audio.js';
+import { stickerPanel } from './stickers.js';
 import { exportDoc, exportImage, pageCanvas, regionBlob } from './export.js';
 import { el, uid, toast, confirmDialog, pickFile, debounce, icon, tinted, dropdown, popover, download } from './util.js';
 import { syncBadge } from './status.js';
@@ -141,6 +142,17 @@ export function openEditor(root, docId, startPage, memo = null) {
     return button;
   };
   const iconButton = (name, label, onclick) => el('button', { class: 'iconic', 'aria-label': label, title: label, onclick }, icon(name));
+  const stickers = stickerPanel({
+    onPick: ({ blob }) => {
+      stickers.close();
+      const file = new File([blob], 'sticker.png', { type: blob.type || 'image/png' });
+      insertImages([file], undefined, 80);
+    }
+  });
+  const stickerButton = () => {
+    const button = el('button', { class: 'iconic sticker-button', 'aria-label': 'Stickers', title: 'Stickers', onclick: (e) => stickers.toggle(e.currentTarget, stage) }, icon('sticker'));
+    return button;
+  };
   let pen = 'pen';
   let penHeld = false;
   let penHold = 0;
@@ -157,13 +169,14 @@ export function openEditor(root, docId, startPage, memo = null) {
     }, tinted('pen'))
     : null;
   const toolbar = el('div', { class: 'tools' }, ...(compact
-    ? [penButton, toolButton(['eraser', 'Eraser']), toolButton(['text', 'Text Box']), iconButton('photo', 'Photo', addImage)]
+    ? [penButton, toolButton(['eraser', 'Eraser']), toolButton(['text', 'Text Box']), iconButton('photo', 'Photo', addImage), stickerButton()]
     : [
       TOOLS.map(toolButton),
       el('span', { class: 'divider' }),
       isBoard ? null : MARKS.map(toolButton),
       placeButton('memo', 'Memo'),
-      iconButton('photo', 'Photo', addImage)]));
+      iconButton('photo', 'Photo', addImage),
+      stickerButton()]));
   if (compact) {
     penButton.addEventListener('pointerdown', () => {
       clearTimeout(penHold);
@@ -302,7 +315,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   const hint = el('div', { class: 'hint', hidden: true });
   const scroller = el('div', { class: 'scroller', role: 'scrollbar', 'aria-label': 'Scroll' }, icon('scroll-handle'));
   const backButton = el('button', { class: 'go-back', hidden: true });
-  stage.append(options, pop, seekBar, ...handles, copyBar, selBar, selPop, blankBar, clipBar, hint, scroller, backButton, pageChip, jumper);
+  stage.append(options, pop, stickers.node, seekBar, ...handles, copyBar, selBar, selPop, blankBar, clipBar, hint, scroller, backButton, pageChip, jumper);
   let grab = null;
   scroller.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -2865,7 +2878,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     insertImages([...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')));
   }, { signal });
 
-  async function insertImages(files, where) {
+  async function insertImages(files, where, fitTo = 0) {
     const added = [];
     const target = where ? where.slot.page : page;
     const slot = slotOf(target.id);
@@ -2874,7 +2887,7 @@ export function openEditor(root, docId, startPage, memo = null) {
         const { blob, w, h } = await shrink(file);
         const maxW = isBoard ? 360 : target.w * 0.6;
         const maxH = isBoard ? 360 : target.h * 0.6;
-        const k = Math.min(1, maxW / w, maxH / h);
+        const k = Math.min(1, maxW / w, maxH / h, fitTo ? fitTo / Math.max(w, h) : 1);
         const middle = (stage.clientHeight / 2 - view.y) / view.s - slot.y;
         const cx = where ? where.at[0] : isBoard ? (stage.clientWidth / 2 - view.x) / view.s : target.w / 2;
         const cy = where ? where.at[1] : isBoard ? middle : Math.max((h * k) / 2, Math.min(target.h - (h * k) / 2, middle));
