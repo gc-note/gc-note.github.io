@@ -17,7 +17,7 @@ import { smoothStroke, smoothingControl } from './smooth.js';
 import { themeControl } from './theme.js';
 import { bounds, hits, densify, dist, transform, cluster } from './geometry.js';
 import { createRecorder, createPlayer } from './audio.js';
-import { exportDoc, exportImage, pageCanvas } from './export.js';
+import { exportDoc, exportImage, pageCanvas, regionBlob } from './export.js';
 import { el, uid, toast, confirmDialog, pickFile, debounce, icon, tinted, dropdown, popover, download } from './util.js';
 import { syncBadge } from './status.js';
 import { configured, stale, renew } from './auth.js';
@@ -1820,13 +1820,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (!r) return;
     if (asImage) {
       try {
-        const { canvas, w } = await pageCanvas(target, 2);
-        const k = canvas.width / w;
-        const out = document.createElement('canvas');
-        out.width = Math.max(1, Math.round(r.w * k));
-        out.height = Math.max(1, Math.round(r.h * k));
-        out.getContext('2d').drawImage(canvas, Math.round(r.x * k), Math.round(r.y * k), out.width, out.height, 0, 0, out.width, out.height);
-        const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
+        const blob = await regionBlob(target, r);
         const item = newItem({ type: 'image', blob: await store.addBlob(blob), x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) }, target.id);
         clipboard = [item];
         navigator.clipboard?.writeText(CLIP_MARK).catch(() => {});
@@ -3513,7 +3507,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   if (compact) {
     splitLegacy();
     spareSoon();
-    prefs.tool = 'pen';
+    prefs.tool = null;
     renderOptions();
   }
   if (!page) toast('Syncing pages');

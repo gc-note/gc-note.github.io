@@ -102,6 +102,28 @@ export async function exportDoc(docId) {
   download(file, file.name);
 }
 
+export async function regionBlob(page, r, scale = 5) {
+  const items = printable(page.id);
+  await preload(items);
+  const s = Math.min(scale, 4096 / Math.max(r.w, r.h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(r.w * s));
+  canvas.height = Math.max(1, Math.ceil(r.h * s));
+  const ctx = canvas.getContext('2d');
+  ctx.scale(s, s);
+  ctx.translate(-r.x, -r.y);
+  ctx.fillStyle = page.color;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (page.bg) {
+    const sheet = await pdf.renderPage(page.bg.blob, page.bg.n, Math.min(s, 4096 / Math.max(page.w, page.h)));
+    ctx.drawImage(sheet, 0, 0, page.w, page.h);
+  } else drawTemplate(ctx, page, r);
+  for (const item of items) drawItem(ctx, item);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('empty capture');
+  return blob;
+}
+
 export async function exportImage(page, name) {
   const { canvas } = await pageCanvas(page);
   canvas.toBlob((blob) => download(blob, `${name}.png`), 'image/png');
