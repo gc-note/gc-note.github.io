@@ -1,7 +1,16 @@
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 
-export const tinted = (name) => el('span', { class: 'tint', style: `--m: url(icons/ui/${name}-fill.png)` }, icon(name));
-export const icon = (name) => el('img', { src: `icons/ui/${name}.png`, alt: '', class: 'icon', draggable: 'false' });
+const TABLER = {
+  pen: 'pencil', hl: 'highlight', eraser: 'eraser', shape: 'shape', tape: 'bandage', lasso: 'lasso', clip: 'square-dashed',
+  add: 'plus', record: 'microphone', 'record-stop': 'player-stop', undo: 'arrow-back-up', redo: 'arrow-forward-up',
+  text: 'text-size', photo: 'photo', sticker: 'mood-plus', memo: 'note', link: 'link', back: 'chevron-left', search: 'search',
+  more: 'dots', pages: 'files', 'page-add': 'file-plus', 'page-delete': 'file-minus', bookmark: 'bookmark', 'bookmark-on': 'bookmark-filled',
+  bookmarks: 'bookmarks', 'text-size': 'typography', properties: 'adjustments-horizontal'
+};
+export const tinted = (name) => TABLER[name]
+  ? el('span', { class: 'tint bar' }, icon(name))
+  : el('span', { class: 'tint', style: `--m: url(icons/ui/${name}-fill.png)` }, icon(name));
+export const icon = (name) => el('img', { src: TABLER[name] ? `icons/tabler/${TABLER[name]}.svg` : `icons/ui/${name}.png`, alt: '', class: 'icon', draggable: 'false' });
 
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);

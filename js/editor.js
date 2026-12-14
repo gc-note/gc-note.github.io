@@ -208,15 +208,15 @@ export function openEditor(root, docId, startPage, memo = null) {
     class: 'pages-button', 'aria-label': 'Pages', title: 'Pages',
     onclick: (e) => pagesMenu(e.currentTarget)
   }, icon('pages'), el('span', {}, 'Pages'));
-  const pills = el('div', { class: 'pills' }, pagesButton);
-  const moreButton = bare('more', 'More', (e) => moreMenu(e.currentTarget));
+    const moreButton = bare('more', 'More', (e) => moreMenu(e.currentTarget));
   const extras = el('div', { class: 'extras' },
+    pagesButton,
     isBoard ? null : bare('search', 'Search', () => toggleRight('search')),
     moreButton);
   const lead = el('div', { class: 'lead' },
     bare('back', 'My Files', () => { location.hash = ''; }),
     syncBadge(signal));
-  const modes = el('div', { class: 'bar modes' }, lead, pills, extras);
+  const modes = el('div', { class: 'bar modes' }, lead, extras);
   const tabs = compact ? { node: null, render() {} } : tabStrip(docId);
   let memoFull = false;
   const expandButton = iconButton('fit-expand', 'Fill the screen', () => {
@@ -2991,7 +2991,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       row('page-delete', 'Delete page', deletePage),
       row('pages', 'Page list', () => togglePanel('pages')),
       row(marked ? 'bookmark-on' : 'bookmark', marked ? 'Remove bookmark' : 'Bookmark', () => { if (page) commit([{ ...page, bookmark: !marked }]); }),
-      row('recent', 'Bookmarks', () => toggleRight('bookmarks')),
+      row('bookmarks', 'Bookmarks', () => toggleRight('bookmarks')),
       row('text-size', 'View', () => displayPopup(anchor, applyDisplay)),
       el('hr', {}),
       row('properties', 'Page options', () => pageMenu({ currentTarget: anchor })));

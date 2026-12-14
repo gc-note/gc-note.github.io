@@ -525,8 +525,17 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 
 .pages-button { display: flex; align-items: center; gap: 6px; }
 .pages-button .icon { width: 18px; height: 18px; }
-.modes .pills .pages-button { border-radius: 999px; background: var(--wash); color: var(--ink); padding: 4px 18px; }
 .menu.insert-tray { display: grid; grid-template-columns: repeat(3, 78px); gap: 4px; min-width: 0; padding: 8px; }
 .menu.insert-tray button.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 2px; border: 0; background: none; border-radius: 10px; font-size: 12px; color: var(--ink); }
 .menu.insert-tray button.tile .icon { width: 26px; height: 26px; }
 .menu.insert-tray button.tile:active { background: var(--tab); }
+
+.modes .extras button.pages-button { border: 1px solid var(--edge); border-radius: 8px; padding: 3px 10px; margin-right: 6px; font-size: 13px; color: var(--ink); }
+.modes .extras button.pages-button .icon { width: 17px; height: 17px; }
+.tint.bar::before { display: none; }
+.tint.bar::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 0; height: 3px; border-radius: 2px; background: var(--c, transparent); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .25); }
+.tint.bar .icon { inset: auto; left: 50%; top: 0; width: 20px; height: 20px; transform: translateX(-50%); }
+.editor:not(.compact) .tool-bar { padding-left: 12px; padding-right: 12px; }
+.editor:not(.compact) .tool-bar::before { display: none; }
+.editor:not(.compact) .tool-bar .tools { margin: 0; }
+.editor:not(.compact) .tool-bar .fixed { flex: 0 0 auto; margin-left: auto; }
