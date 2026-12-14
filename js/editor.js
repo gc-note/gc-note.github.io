@@ -248,7 +248,6 @@ export function openEditor(root, docId, startPage, memo = null) {
   }) : null;
   const memoBar = compact ? el('div', { class: 'bar memo-bar' },
     expandButton, undoButton, redoButton, el('span', { class: 'grow' }),
-    iconButton('page-add', 'Add page', () => addMemoPage()),
     iconButton('trash', 'Delete note', () => memo.onRemove()),
     flowButton,
     el('button', { class: 'bare memo-close', 'aria-label': 'Close note', title: 'Close', onclick: () => memo.onClose() }, '\u00d7')) : null;
@@ -1019,14 +1018,15 @@ export function openEditor(root, docId, startPage, memo = null) {
     const width = isBoard ? 0 : Math.max(0, ...pages.map((p) => p.w));
     const height = isBoard ? 0 : Math.max(0, ...pages.map((p) => p.h));
     unit = { w: width, h: height };
+    const gap = compact && bookMode ? 0 : PAGE_GAP;
     if (flow() === 'horizontal') {
       let x = 0;
       layout = pages.map((p) => {
         const slot = { page: p, x, y: (height - p.h) / 2 };
-        x += p.w + PAGE_GAP;
+        x += p.w + gap;
         return slot;
       });
-      content = { w: Math.max(0, x - PAGE_GAP), h: height };
+      content = { w: Math.max(0, x - gap), h: height };
     } else if (flow() === 'two' && pages.length > 1) {
       let y = 0;
       layout = [];
@@ -1055,7 +1055,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       : Math.min(MARGIN, Math.max(space - length - MARGIN, value)));
     const single = layout.length === 1;
     if (compact && bookMode) {
-      const shown = (bookMode && memoFull ? unit.w * 2 + PAGE_GAP : unit.w) * view.s;
+      const shown = (bookMode && memoFull ? unit.w * 2 : unit.w) * view.s;
       const pad = Math.max(MARGIN, (stage.clientWidth - shown) / 2);
       const length = content.w * view.s;
       view.x = Math.min(pad, Math.max(stage.clientWidth - length - pad, view.x));
@@ -1068,6 +1068,7 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function visibleSlots(extra = 0) {
     if (isBoard) return layout;
+    if (compact && bookMode) return layout.filter((_, i) => shownPages.has(i));
     const top = -view.y / view.s;
     const bottom = top + stage.clientHeight / view.s;
     const left = -view.x / view.s;
@@ -1147,6 +1148,8 @@ export function openEditor(root, docId, startPage, memo = null) {
   }
 
   let tween = 0;
+  let flip = null;
+  const shownPages = new Set([0, 1]);
   function showBook(index, animate) {
     if (!layout.length) return;
     if (!bookMode) {
@@ -1162,38 +1165,58 @@ export function openEditor(root, docId, startPage, memo = null) {
     }
     const step = bookMode && memoFull ? 2 : 1;
     const a = Math.max(0, Math.min(layout.length - 1, step === 2 ? index - (index % 2) : index));
-    const last = Math.min(layout.length - 1, a + step - 1);
     const x0 = layout[a].x;
-    const x1 = layout[last].x + layout[last].page.w;
-    bookAt = a;
+    const x1 = x0 + step * unit.w;
+    const from = bookAt;
     const toX = (stage.clientWidth - (x1 - x0) * view.s) / 2 - x0 * view.s;
     const toY = (stage.clientHeight - unit.h * view.s) / 2;
     cancelAnimationFrame(tween);
-    setCurrent(layout[a].page);
-    if (!animate) {
+    flip = null;
+    const range = (i) => { const out = []; for (let n = 0; n < step; n++) out.push(i + n); return out; };
+    const settle = () => {
+      flip = null;
+      bookAt = a;
+      shownPages.clear();
+      for (const i of range(a)) shownPages.add(i);
       view.x = toX;
       view.y = toY;
+      stage.style.removeProperty('--turn');
       draw();
       renderBackgrounds();
+    };
+    setCurrent(layout[a].page);
+    if (!animate || a === from) {
+      settle();
       return;
     }
+    const start = performance.now();
+    if (step === 2) {
+      bookAt = from;
+      flip = { a: from, dir: a > from ? 1 : -1, k: 0 };
+      const run = () => {
+        const t = Math.min(1, (performance.now() - start) / 480);
+        flip.k = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
+        draw();
+        if (t < 1) tween = requestAnimationFrame(run);
+        else settle();
+      };
+      tween = requestAnimationFrame(run);
+      return;
+    }
+    for (const i of range(a)) shownPages.add(i);
     const fromX = view.x;
     const fromY = view.y;
-    const start = performance.now();
-    const tick = () => {
-      const k = Math.min(1, (performance.now() - start) / 320);
-      const e = 1 - (1 - k) ** 3;
+    const run = () => {
+      const t = Math.min(1, (performance.now() - start) / 340);
+      const e = 1 - (1 - t) ** 3;
       view.x = fromX + (toX - fromX) * e;
       view.y = fromY + (toY - fromY) * e;
-      stage.style.setProperty('--turn', String(Math.sin(k * Math.PI)));
+      stage.style.setProperty('--turn', String(Math.sin(t * Math.PI)));
       draw();
-      if (k < 1) tween = requestAnimationFrame(tick);
-      else {
-        stage.style.removeProperty('--turn');
-        renderBackgrounds();
-      }
+      if (t < 1) tween = requestAnimationFrame(run);
+      else settle();
     };
-    tween = requestAnimationFrame(tick);
+    tween = requestAnimationFrame(run);
   }
 
   function turn(dir) {
@@ -1203,15 +1226,6 @@ export function openEditor(root, docId, startPage, memo = null) {
   }
 
   const atFit = () => compact && Math.abs(view.s - fitScale()) < fitScale() * 0.03;
-
-  async function addMemoPage() {
-    const pages = pagesOf(docId);
-    const created = newPage(docId, pages.at(-1).order + 1, MEMO_PAGE);
-    commit([created]);
-    await new Promise((r) => setTimeout(r, 30));
-    relayout();
-    showBook(layout.length - 1, true);
-  }
 
   function onResize() {
     if (!stage.clientWidth || !stage.clientHeight) return;
@@ -1292,7 +1306,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     const width = (stage.clientWidth - FIT_GAP * 2) / unit.w;
     if (compact && !bookMode) return (stage.clientWidth - FIT_GAP * 2) / unit.w;
     if (compact) {
-      const across = bookMode && memoFull && layout.length > 1 ? unit.w * 2 + PAGE_GAP : unit.w;
+      const across = bookMode && memoFull && layout.length > 1 ? unit.w * 2 : unit.w;
       return Math.min((stage.clientWidth - FIT_GAP * 2) / across, (stage.clientHeight - FIT_GAP * 2) / unit.h);
     }
     return layout.length === 1 || display.fit === 'page' ? Math.min(width, (stage.clientHeight - FIT_GAP * 2) / unit.h) : width;
@@ -1448,39 +1462,101 @@ export function openEditor(root, docId, startPage, memo = null) {
     frame = requestAnimationFrame(paint);
   }
 
+  function paintSlot(ctx, slot, area) {
+    const p = slot.page;
+    ctx.save();
+    ctx.translate(slot.x, slot.y);
+    ctx.fillStyle = p.color;
+    if (p.infinite) {
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+      drawTemplate(ctx, p, area);
+    } else {
+      ctx.fillRect(0, 0, p.w, p.h);
+      ctx.beginPath();
+      ctx.rect(0, 0, p.w, p.h);
+      ctx.clip();
+      if (p.bg) {
+        const entry = backgrounds.get(p.id);
+        if (entry) ctx.drawImage(entry.canvas, 0, 0, p.w, p.h);
+        const detail = details.get(p.id);
+        if (detail && detail.blob === p.bg.blob && detail.n === p.bg.n) ctx.drawImage(detail.canvas, detail.x, detail.y, detail.w, detail.h);
+      } else drawTemplate(ctx, p, { x: 0, y: 0, w: p.w, h: p.h });
+    }
+    for (const item of items(p.id)) {
+      if (textEditor?.id === item.id || cropping?.id === item.id) continue;
+      const shown = preview?.has(item.id) ? preview.get(item.id) : [item];
+      const unheard = playback && item.t > playback.time && item.t <= playback.rec.start + playback.rec.dur * 1000;
+      if (item.type === 'audio') ctx.globalAlpha = !prefs.tool && selection.has(item.id) ? 1 : 0.4;
+      else ctx.globalAlpha = unheard ? 0.18 : 1;
+      if (item.type === 'tape' && revealed.has(item.id)) ctx.globalAlpha *= 0.12;
+      for (const part of shown) drawItem(ctx, part, draw, part.type === 'audio' && isPlaying(part), part.type === 'link' ? linkLabel(part) : undefined);
+    }
+    ctx.restore();
+  }
+
+  function paintFlip(ctx, area) {
+    const { a, dir, k } = flip;
+    const w = unit.w;
+    const spine = layout[a].x + w;
+    const theta = k * Math.PI;
+    const squeeze = Math.abs(Math.cos(theta));
+    const at = (i, x, sx, shade) => {
+      const slot = layout[i];
+      if (!slot) return;
+      ctx.save();
+      ctx.translate(spine, 0);
+      ctx.scale(sx, 1);
+      ctx.translate(-spine, 0);
+      paintSlot(ctx, { ...slot, x }, area);
+      if (shade) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${shade})`;
+        ctx.fillRect(x, slot.y, w, slot.page.h);
+      }
+      ctx.restore();
+    };
+    const left = spine - w;
+    if (dir > 0) {
+      at(a, left, 1);
+      at(a + 3, spine, 1);
+      if (k < 0.5) at(a + 1, spine, squeeze, 0.12 * Math.sin(theta));
+      else at(a + 2, left, squeeze, 0.12 * Math.sin(theta));
+    } else {
+      at(a - 2, left, 1);
+      at(a + 1, spine, 1);
+      if (k < 0.5) at(a, left, squeeze, 0.12 * Math.sin(theta));
+      else at(a - 1, spine, squeeze, 0.12 * Math.sin(theta));
+    }
+  }
+
+  function paintSpine(ctx) {
+    const a = bookAt;
+    const slot = layout[a];
+    if (!slot || !layout[a + 1]) return;
+    const spine = slot.x + slot.page.w;
+    const reach = 28;
+    const top = slot.y;
+    const h = slot.page.h;
+    const left = ctx.createLinearGradient(spine - reach, 0, spine, 0);
+    left.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    left.addColorStop(1, 'rgba(0, 0, 0, .16)');
+    ctx.fillStyle = left;
+    ctx.fillRect(spine - reach, top, reach, h);
+    const right = ctx.createLinearGradient(spine, 0, spine + reach, 0);
+    right.addColorStop(0, 'rgba(0, 0, 0, .16)');
+    right.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = right;
+    ctx.fillRect(spine, top, reach, h);
+    ctx.fillStyle = 'rgba(0, 0, 0, .18)';
+    ctx.fillRect(spine - 0.5, top, 1, h);
+  }
+
   function paint() {
     const ctx = prepare(base);
     const area = { x: -view.x / view.s, y: -view.y / view.s, w: stage.clientWidth / view.s, h: stage.clientHeight / view.s };
-    for (const slot of visibleSlots()) {
-      const p = slot.page;
-      ctx.save();
-      ctx.translate(slot.x, slot.y);
-      ctx.fillStyle = p.color;
-      if (p.infinite) {
-        ctx.fillRect(area.x, area.y, area.w, area.h);
-        drawTemplate(ctx, p, area);
-      } else {
-        ctx.fillRect(0, 0, p.w, p.h);
-        ctx.beginPath();
-        ctx.rect(0, 0, p.w, p.h);
-        ctx.clip();
-        if (p.bg) {
-          const entry = backgrounds.get(p.id);
-          if (entry) ctx.drawImage(entry.canvas, 0, 0, p.w, p.h);
-          const detail = details.get(p.id);
-          if (detail && detail.blob === p.bg.blob && detail.n === p.bg.n) ctx.drawImage(detail.canvas, detail.x, detail.y, detail.w, detail.h);
-        } else drawTemplate(ctx, p, { x: 0, y: 0, w: p.w, h: p.h });
-      }
-      for (const item of items(p.id)) {
-        if (textEditor?.id === item.id || cropping?.id === item.id) continue;
-        const shown = preview?.has(item.id) ? preview.get(item.id) : [item];
-        const unheard = playback && item.t > playback.time && item.t <= playback.rec.start + playback.rec.dur * 1000;
-        if (item.type === 'audio') ctx.globalAlpha = !prefs.tool && selection.has(item.id) ? 1 : 0.4;
-        else ctx.globalAlpha = unheard ? 0.18 : 1;
-        if (item.type === 'tape' && revealed.has(item.id)) ctx.globalAlpha *= 0.12;
-        for (const part of shown) drawItem(ctx, part, draw, part.type === 'audio' && isPlaying(part), part.type === 'link' ? linkLabel(part) : undefined);
-      }
-      ctx.restore();
+    if (flip) paintFlip(ctx, area);
+    else {
+      for (const slot of visibleSlots()) paintSlot(ctx, slot, area);
+      if (compact && bookMode && memoFull) paintSpine(ctx);
     }
     paintLive();
     placeWords();
@@ -1619,11 +1695,16 @@ export function openEditor(root, docId, startPage, memo = null) {
   }
 
   const spareSoon = debounce(() => {
-    if (signal.aborted) return;
+    if (signal.aborted || gesture) return;
     const pages = pagesOf(docId);
-    const tail = pages.at(-1);
-    if (tail && itemsOf(tail.id).length) store.put([newPage(docId, tail.order + 1, MEMO_PAGE)]);
-  }, 400);
+    let blank = 0;
+    while (blank < pages.length && !itemsOf(pages[pages.length - 1 - blank].id).length) blank++;
+    if (!blank) store.put([newPage(docId, pages.at(-1).order + 1, MEMO_PAGE)]);
+    else if (blank > 1) {
+      const extra = pages.slice(pages.length - blank + 1).filter((p) => p.id !== page?.id);
+      if (extra.length === blank - 1) store.put(extra.map((p) => ({ id: p.id, kind: p.kind, del: true })));
+    }
+  }, 500);
 
   function splitLegacy() {
     const pages = pagesOf(docId);
@@ -1652,6 +1733,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     to.push(entry);
     selection.clear();
     store.put(entry[side].map((r) => structuredClone(r)));
+    if (compact) spareSoon();
     const target = entry[side].find((r) => !r.del && (r.page || r.kind === 'page'));
     const at = target && (target.page ?? target.id);
     if (at && !visibleSlots().some((l) => l.page.id === at)) goTo(at);
@@ -2642,6 +2724,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       return;
     }
     if (gesture) return;
+    if (flip) return;
     if (locked) {
       startPan(e, false);
       return;
@@ -2763,8 +2846,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       gesture.trail.push([e.timeStamp, at.x, at.y]);
       if (gesture.trail.length > 8) gesture.trail.shift();
       if (gesture.moved || !gesture.tappable) {
-        if (bookMode && atFit()) scrollBy(dx, 0);
-        else scrollBy(dx, dy);
+        if (!(bookMode && atFit())) scrollBy(dx, dy);
       }
     } else if (gesture.type === 'draw') {
       const coalesced = e.getCoalescedEvents?.() ?? [];
@@ -3430,6 +3512,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   if (!compact) initHud(signal);
   if (compact) {
     splitLegacy();
+    spareSoon();
     prefs.tool = 'pen';
     renderOptions();
   }
