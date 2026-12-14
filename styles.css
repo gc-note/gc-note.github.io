@@ -503,3 +503,14 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .theme-pick button.swatch-theme { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 2px solid var(--edge); background: linear-gradient(135deg, var(--b) 50%, var(--c) 50%); }
 .theme-pick button.swatch-theme.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
 .theme-pick { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+
+.tool-bar:has(.lead-tools)::before { display: none; }
+.tool-bar .lead-tools { flex: 0 0 160px; justify-content: flex-start; margin: 0; }
+.clip-bar button { white-space: nowrap; }
+
+.memo-list { z-index: 6; gap: 4px; min-width: 200px; }
+.memo-list button { text-align: left; padding: 9px 12px; border: 0; background: none; border-radius: 8px; white-space: nowrap; }
+.memo-list button:active { background: var(--tint); }
+.memo-list .empty { color: var(--muted, #667); padding: 6px 8px; }
+
+.editor.compact .stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent 15%, rgba(0, 0, 0, calc(var(--turn, 0) * .1)) 50%, transparent 85%); }

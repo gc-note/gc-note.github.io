@@ -13,7 +13,7 @@ export const newPage = (doc, order, extra = {}) => ({
   id: uid(), kind: 'page', doc, order, ...A4, template: 'blank', color: '#ffffff', bg: null, ...extra
 });
 
-export const MEMO_PAGE = { w: 500, h: 6000, template: 'memo' };
+export const MEMO_PAGE = { w: 500, h: 707, template: 'memo' };
 
 export function newMemoDoc(of) {
   const doc = { id: uid(), kind: 'memo', type: 'notebook', title: '', of, trashed: 0, createdAt: Date.now(), text: '' };

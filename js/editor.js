@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import * as sync from './sync.js';
 import * as pdf from './pdf.js';
-import { pagesOf, itemsOf, recordingsOf, newPage, pdfPages, newMemoDoc, memoText } from './model.js';
+import { pagesOf, itemsOf, recordingsOf, newPage, pdfPages, newMemoDoc, memoText, MEMO_PAGE } from './model.js';
 import { drawItem, drawStroke, loadImage, drawTemplate, textHeight, linkWidth, MARK_COLORS, FONT } from './render.js';
 import { display, displayPopup } from './display.js';
 import { linkPopup, translatePopup, webAddress } from './popups.js';
@@ -122,7 +122,24 @@ export function openEditor(root, docId, startPage, memo = null) {
     onpointerdown: (e) => { buttonPointer = e.pointerType; },
     onclick: () => setTool(id)
   }, TINTED[id] ? tinted(id) : icon(id));
-  const placeButton = (kind, label) => el('button', { class: 'iconic', 'data-place': kind, 'aria-label': label, title: label, onclick: () => setPlacing(kind) }, icon(kind));
+  let memoHeld = false;
+  let memoHold = 0;
+  const placeButton = (kind, label) => {
+    const button = el('button', {
+      class: 'iconic', 'data-place': kind, 'aria-label': label, title: label,
+      onclick: () => { if (memoHeld) { memoHeld = false; return; } setPlacing(kind); }
+    }, icon(kind));
+    if (kind === 'memo') {
+      button.addEventListener('pointerdown', () => {
+        memoHeld = false;
+        clearTimeout(memoHold);
+        memoHold = setTimeout(() => { memoHeld = true; showMemoList(button); }, 450);
+      });
+      for (const type of ['pointerup', 'pointerleave', 'pointercancel']) button.addEventListener(type, () => clearTimeout(memoHold));
+      button.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    return button;
+  };
   const iconButton = (name, label, onclick) => el('button', { class: 'iconic', 'aria-label': label, title: label, onclick }, icon(name));
   let pen = 'pen';
   let penHeld = false;
@@ -165,6 +182,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) penButton.addEventListener(type, () => clearTimeout(penHold));
     penButton.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  const clipButton = compact ? null : el('button', { class: 'iconic clip-button', 'aria-label': 'Copy Area', title: 'Copy Area', onclick: () => setClip(!clipMode) }, icon('clip'));
   const recordButton = iconButton('record', 'Record', toggleRecording);
   const redoButton = iconButton('redo', 'Redo', () => history(redoStack, undoStack, 'after'));
   const undoButton = iconButton('undo', 'Undo', () => history(undoStack, redoStack, 'before'));
@@ -209,21 +227,35 @@ export function openEditor(root, docId, startPage, memo = null) {
   const modes = el('div', { class: 'bar modes' }, lead, pills, extras);
   const tabs = compact ? { node: null, render() {} } : tabStrip(docId);
   let memoFull = false;
-  const expandButton = iconButton('fit-page', 'Fill the screen', () => {
+  let bookMode = false;
+  let bookAt = 0;
+  const expandButton = iconButton('fit-expand', 'Fill the screen', () => {
     memoFull = !memoFull;
     expandButton.classList.toggle('on', memoFull);
     expandButton.setAttribute('aria-label', memoFull ? 'Split the screen' : 'Fill the screen');
+    expandButton.replaceChildren(icon(memoFull ? 'fit-shrink' : 'fit-expand'));
     memo.onFull(memoFull);
   });
+  const flowButton = compact ? iconButton('view-horizontal', 'Book view', () => {
+    bookMode = !bookMode;
+    flowButton.classList.toggle('on', bookMode);
+    flowButton.setAttribute('aria-label', bookMode ? 'Horizontal view' : 'Book view');
+    flowButton.replaceChildren(icon(bookMode ? 'view-two' : 'view-horizontal'));
+    stopMomentum();
+    view.s = fitScale();
+    showBook(Math.max(0, layout.findIndex((l) => l.page.id === page?.id)), false);
+  }) : null;
   const memoBar = compact ? el('div', { class: 'bar memo-bar' },
     expandButton, undoButton, redoButton, el('span', { class: 'grow' }),
+    iconButton('page-add', 'Add page', () => addMemoPage()),
     iconButton('trash', 'Delete note', () => memo.onRemove()),
+    flowButton,
     el('button', { class: 'bare memo-close', 'aria-label': 'Close note', title: 'Close', onclick: () => memo.onClose() }, '\u00d7')) : null;
 
   root.replaceChildren(el('div', { class: `editor${compact ? ' compact' : ''}` },
     ...(compact ? [memoBar, el('div', { class: 'bar sub tool-bar' }, toolbar)] : [
       modes,
-      el('div', { class: 'bar sub tool-bar' }, toolbar, pageTools,
+      el('div', { class: 'bar sub tool-bar' }, el('div', { class: 'fixed lead-tools' }, clipButton), toolbar, pageTools,
         el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton, redoButton)),
       tabs.node]),
     el('div', { class: 'body' }, side, stage, el('aside', { class: 'side right', hidden: true })),
@@ -247,6 +279,13 @@ export function openEditor(root, docId, startPage, memo = null) {
   const selBar = el('div', { class: 'sel-bar', hidden: true });
   const selPop = el('div', { class: 'pop sel-pop', hidden: true });
   const blankBar = el('div', { class: 'sel-bar blank-bar', hidden: true });
+  const clipBar = el('div', { class: 'sel-bar clip-bar', hidden: true });
+  let clipMode = false;
+  clipBar.append(
+    el('button', { onclick: () => copyArea(true) }, 'Copy as Image'),
+    el('button', { onclick: () => copyArea(false) }, 'Copy Writing'),
+    el('button', { 'aria-label': 'Cancel', onclick: () => setClip(true) }, '\u00d7'));
+  let clipRect = null;
   let propsOpen = false;
   let flipOpen = false;
   let cropping = null;
@@ -276,7 +315,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   const hint = el('div', { class: 'hint', hidden: true });
   const scroller = el('div', { class: 'scroller', role: 'scrollbar', 'aria-label': 'Scroll' }, icon('scroll-handle'));
   const backButton = el('button', { class: 'go-back', hidden: true });
-  stage.append(options, pop, seekBar, ...handles, copyBar, selBar, selPop, blankBar, hint, scroller, backButton, pageChip, jumper);
+  stage.append(options, pop, seekBar, ...handles, copyBar, selBar, selPop, blankBar, clipBar, hint, scroller, backButton, pageChip, jumper);
   let grab = null;
   scroller.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -972,7 +1011,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   const slotAt = ([x, y]) => (isBoard ? layout[0]
     : layout.find((l) => x >= l.x && x <= l.x + l.page.w && y >= l.y && y <= l.y + l.page.h));
 
-  const flow = () => (isBoard ? 'board' : compact ? 'vertical' : display.flow);
+  const flow = () => (isBoard ? 'board' : compact ? 'horizontal' : display.flow);
 
   function relayout() {
     const pages = pagesOf(docId);
@@ -1014,6 +1053,14 @@ export function openEditor(root, docId, startPage, memo = null) {
       ? (center ? (space - length) / 2 : MARGIN)
       : Math.min(MARGIN, Math.max(space - length - MARGIN, value)));
     const single = layout.length === 1;
+    if (compact) {
+      const shown = (bookMode && memoFull ? unit.w * 2 + PAGE_GAP : unit.w) * view.s;
+      const pad = Math.max(MARGIN, (stage.clientWidth - shown) / 2);
+      const length = content.w * view.s;
+      view.x = Math.min(pad, Math.max(stage.clientWidth - length - pad, view.x));
+      view.y = fitAxis(view.y, content.h * view.s, stage.clientHeight, true);
+      return;
+    }
     view.x = fitAxis(view.x, content.w * view.s, stage.clientWidth, flow() !== 'horizontal' || single);
     view.y = fitAxis(view.y, content.h * view.s, stage.clientHeight, flow() === 'horizontal' || single);
   }
@@ -1081,6 +1128,10 @@ export function openEditor(root, docId, startPage, memo = null) {
     const slot = slotOf(pageId);
     if (!slot) return;
     finishText();
+    if (compact) {
+      showBook(layout.indexOf(slot), false);
+      return;
+    }
     if (!isBoard) {
       const lead = (space, length) => (!compact && display.fit === 'page' ? Math.max(MARGIN, (space - length) / 2) : MARGIN);
       if (flow() === 'horizontal') view.x = Math.max(MARGIN, (stage.clientWidth - slot.page.w * view.s) / 2) - slot.x * view.s;
@@ -1094,6 +1145,62 @@ export function openEditor(root, docId, startPage, memo = null) {
     renderBackgrounds();
   }
 
+  let tween = 0;
+  function showBook(index, animate) {
+    if (!layout.length) return;
+    const step = bookMode && memoFull ? 2 : 1;
+    const a = Math.max(0, Math.min(layout.length - 1, step === 2 ? index - (index % 2) : index));
+    const last = Math.min(layout.length - 1, a + step - 1);
+    const x0 = layout[a].x;
+    const x1 = layout[last].x + layout[last].page.w;
+    bookAt = a;
+    const toX = (stage.clientWidth - (x1 - x0) * view.s) / 2 - x0 * view.s;
+    const toY = (stage.clientHeight - unit.h * view.s) / 2;
+    cancelAnimationFrame(tween);
+    setCurrent(layout[a].page);
+    if (!animate) {
+      view.x = toX;
+      view.y = toY;
+      draw();
+      renderBackgrounds();
+      return;
+    }
+    const fromX = view.x;
+    const fromY = view.y;
+    const start = performance.now();
+    const tick = () => {
+      const k = Math.min(1, (performance.now() - start) / 320);
+      const e = 1 - (1 - k) ** 3;
+      view.x = fromX + (toX - fromX) * e;
+      view.y = fromY + (toY - fromY) * e;
+      stage.style.setProperty('--turn', String(Math.sin(k * Math.PI)));
+      draw();
+      if (k < 1) tween = requestAnimationFrame(tick);
+      else {
+        stage.style.removeProperty('--turn');
+        renderBackgrounds();
+      }
+    };
+    tween = requestAnimationFrame(tick);
+  }
+
+  function turn(dir) {
+    const step = bookMode && memoFull ? 2 : 1;
+    const next = bookAt + dir * step;
+    showBook(next >= 0 && next < layout.length ? next : bookAt, true);
+  }
+
+  const atFit = () => compact && Math.abs(view.s - fitScale()) < fitScale() * 0.03;
+
+  async function addMemoPage() {
+    const pages = pagesOf(docId);
+    const created = newPage(docId, pages.at(-1).order + 1, MEMO_PAGE);
+    commit([created]);
+    await new Promise((r) => setTimeout(r, 30));
+    relayout();
+    showBook(layout.length - 1, true);
+  }
+
   function onResize() {
     if (!stage.clientWidth || !stage.clientHeight) return;
     for (const canvas of [base, live]) {
@@ -1103,6 +1210,11 @@ export function openEditor(root, docId, startPage, memo = null) {
     const first = !size.w;
     const ratio = first ? 1 : stage.clientWidth / size.w;
     size = { w: stage.clientWidth, h: stage.clientHeight };
+    if (compact) {
+      view.s = fitScale();
+      showBook(first ? 0 : bookAt, false);
+      return;
+    }
     if (first) {
       if (!restoreView()) fit();
       return;
@@ -1160,7 +1272,10 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function fitScale() {
     const width = (stage.clientWidth - FIT_GAP * 2) / unit.w;
-    if (compact) return stage.clientWidth / unit.w;
+    if (compact) {
+      const across = bookMode && memoFull && layout.length > 1 ? unit.w * 2 + PAGE_GAP : unit.w;
+      return Math.min((stage.clientWidth - FIT_GAP * 2) / across, (stage.clientHeight - FIT_GAP * 2) / unit.h);
+    }
     return layout.length === 1 || display.fit === 'page' ? Math.min(width, (stage.clientHeight - FIT_GAP * 2) / unit.h) : width;
   }
 
@@ -1351,6 +1466,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     paintLive();
     placeWords();
     placeSelection();
+    placeClip();
     placeSeek();
     placeScroller();
     markPicked();
@@ -1398,6 +1514,21 @@ export function openEditor(root, docId, startPage, memo = null) {
       ctx.lineWidth = 1.6 / view.s;
       ctx.stroke();
       ctx.restore();
+    }
+    {
+      const box = gesture?.type === 'clip'
+        ? { slot: gesture.slot, x: Math.min(gesture.from[0], gesture.to[0]), y: Math.min(gesture.from[1], gesture.to[1]), w: Math.abs(gesture.to[0] - gesture.from[0]), h: Math.abs(gesture.to[1] - gesture.from[1]) }
+        : clipRect && slotOf(clipRect.page) ? { slot: slotOf(clipRect.page), ...clipRect } : null;
+      if (box) {
+        ctx.save();
+        ctx.translate(box.slot.x, box.slot.y);
+        ctx.fillStyle = 'rgba(37, 99, 235, .08)';
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+        ctx.setLineDash([6 / view.s, 4 / view.s]);
+        ctx.lineWidth = 1.6 / view.s;
+        ctx.strokeRect(box.x, box.y, box.w, box.h);
+        ctx.restore();
+      }
     }
     if (gesture?.type === 'erase') {
       ctx.beginPath();
@@ -1465,6 +1596,35 @@ export function openEditor(root, docId, startPage, memo = null) {
     redoStack.length = 0;
     store.put(changes);
     updateHistoryButtons();
+    if (compact) spareSoon();
+  }
+
+  const spareSoon = debounce(() => {
+    if (signal.aborted) return;
+    const pages = pagesOf(docId);
+    const tail = pages.at(-1);
+    if (tail && itemsOf(tail.id).length) store.put([newPage(docId, tail.order + 1, MEMO_PAGE)]);
+  }, 400);
+
+  function splitLegacy() {
+    const pages = pagesOf(docId);
+    const tall = pages.filter((p) => p.h > MEMO_PAGE.h * 1.5);
+    if (!tall.length) return;
+    const records = [];
+    for (const old of tall) {
+      const list = itemsOf(old.id);
+      const reach = list.length ? bounds(list) : { y: 0, h: 0 };
+      const count = Math.max(1, Math.ceil((reach.y + reach.h) / MEMO_PAGE.h));
+      const fresh = [{ ...old, h: MEMO_PAGE.h }];
+      for (let k = 1; k < count; k++) fresh.push(newPage(docId, old.order + k / (count + 1), MEMO_PAGE));
+      for (const item of list) {
+        const b = bounds([item]);
+        const k = Math.min(count - 1, Math.max(0, Math.floor((b.y + b.h / 2) / MEMO_PAGE.h)));
+        records.push(k ? { ...transform(item, (x) => x, (y) => y - k * MEMO_PAGE.h, 1), page: fresh[k].id } : item);
+      }
+      records.push(...fresh);
+    }
+    store.put(records);
   }
 
   function history(from, to, side) {
@@ -1488,7 +1648,105 @@ export function openEditor(root, docId, startPage, memo = null) {
   const newItem = (fields, pageId = page.id) => ({ id: uid(), kind: 'item', doc: docId, page: pageId, z: Date.now() + Math.random(), t: Date.now(), ...fields });
   const tombstone = (id) => ({ id, kind: 'item', del: true });
 
+  const memoList = el('div', { class: 'pop memo-list', hidden: true });
+  stage.append(memoList);
+  function showMemoList(anchor) {
+    const order = new Map(pagesOf(docId).map((p, i) => [p.id, i]));
+    const list = pagesOf(docId).flatMap((p) => itemsOf(p.id).filter((i) => i.type === 'memo' && !i.del))
+      .sort((a, b) => order.get(a.page) - order.get(b.page) || a.y - b.y || a.x - b.x);
+    memoList.replaceChildren(...(list.length
+      ? list.map((item, n) => {
+        const text = item.note ? memoText(item.note).replace(/\s+/g, ' ').slice(0, 24) : '';
+        return el('button', {
+          onclick: async () => {
+            memoList.hidden = true;
+            goTo(item.page);
+            await new Promise((r) => setTimeout(r, 60));
+            openNote(item);
+          }
+        }, `Memo ${n + 1} \u00b7 Page ${order.get(item.page) + 1}${text ? ` \u00b7 ${text}` : ''}`);
+      })
+      : [el('span', { class: 'empty' }, 'No memos yet')]));
+    memoList.hidden = false;
+    const box = anchor.getBoundingClientRect();
+    const host = stage.getBoundingClientRect();
+    memoList.style.left = `${Math.max(8, Math.min(stage.clientWidth - memoList.offsetWidth - 8, box.left - host.left))}px`;
+    memoList.style.top = `${Math.max(8, box.bottom - host.top + 8)}px`;
+    const close = (e) => {
+      if (memoList.contains(e.target)) return;
+      memoList.hidden = true;
+      document.removeEventListener('pointerdown', close, true);
+    };
+    setTimeout(() => document.addEventListener('pointerdown', close, true), 0);
+  }
+
+  function setClip(on) {
+    clipMode = on;
+    clipRect = null;
+    clipBar.hidden = true;
+    if (clipButton) clipButton.classList.toggle('on', on);
+    if (on) {
+      finishText();
+      closeNote();
+      placing = null;
+      prefs.tool = null;
+      selection.clear();
+      savePrefs();
+      renderOptions();
+    }
+    draw();
+    drawLive();
+  }
+
+  function placeClip() {
+    if (!clipRect) { clipBar.hidden = true; return; }
+    const slot = slotOf(clipRect.page);
+    if (!slot) { clipBar.hidden = true; return; }
+    clipBar.hidden = false;
+    const half = clipBar.offsetWidth / 2;
+    const h = clipBar.offsetHeight;
+    const top = view.y + (slot.y + clipRect.y) * view.s;
+    const bottom = view.y + (slot.y + clipRect.y + clipRect.h) * view.s;
+    const mid = view.x + (slot.x + clipRect.x + clipRect.w / 2) * view.s;
+    const y = top - h - 14 >= 8 ? top - h - 14 : bottom + 14;
+    clipBar.style.left = `${Math.max(8 + half, Math.min(stage.clientWidth - half - 8, mid))}px`;
+    clipBar.style.top = `${Math.max(8, Math.min(stage.clientHeight - h - 8, y))}px`;
+  }
+
+  async function copyArea(asImage) {
+    const r = clipRect;
+    const target = pagesOf(docId).find((p) => p.id === r?.page) ?? page;
+    if (!r) return;
+    if (asImage) {
+      try {
+        const { canvas, w } = await pageCanvas(target, 2);
+        const k = canvas.width / w;
+        const out = document.createElement('canvas');
+        out.width = Math.max(1, Math.round(r.w * k));
+        out.height = Math.max(1, Math.round(r.h * k));
+        out.getContext('2d').drawImage(canvas, Math.round(r.x * k), Math.round(r.y * k), out.width, out.height, 0, 0, out.width, out.height);
+        const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
+        const item = newItem({ type: 'image', blob: await store.addBlob(blob), x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) }, target.id);
+        clipboard = [item];
+        navigator.clipboard?.writeText(CLIP_MARK).catch(() => {});
+        toast('Copied as image');
+      } catch (error) {
+        console.warn(error);
+        toast('Could not copy the area');
+      }
+    } else {
+      const poly = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]];
+      const found = lassoTargets(poly, items(target.id));
+      if (!found.length) { toast('No writing in this area'); return; }
+      clipboard = structuredClone(found);
+      navigator.clipboard?.writeText(CLIP_MARK).catch(() => {});
+      toast('Copied writing');
+    }
+    setClip(false);
+  }
+
   function setTool(tool) {
+    if (clipMode) setClip(false);
     finishText();
     closeNote();
     if (words && MARKS.some(([id]) => id === tool)) {
@@ -2387,6 +2645,17 @@ export function openEditor(root, docId, startPage, memo = null) {
       else startPan(e, false);
       return;
     }
+    if (clipMode && !eraserButton) {
+      const point = toWorld(e);
+      const slot = slotAt(point);
+      clipRect = null;
+      clipBar.hidden = true;
+      if (!slot) { startPan(e, false); return; }
+      const [x, y] = [point[0] - slot.x, point[1] - slot.y];
+      gesture = { type: 'clip', id: e.pointerId, slot, from: [x, y], to: [x, y] };
+      drawLive();
+      return;
+    }
     const badge = !eraserButton && (!tool || (touch && !prefs.finger)) && badgeAt(e);
     if (badge) {
       const g = { type: 'badge', id: e.pointerId, ...badge, from: local(e), start: toPage(e, badge.slot), time: e.timeStamp, armed: false };
@@ -2474,7 +2743,10 @@ export function openEditor(root, docId, startPage, memo = null) {
       if (gesture.moved) clearTimeout(pressTimer);
       gesture.trail.push([e.timeStamp, at.x, at.y]);
       if (gesture.trail.length > 8) gesture.trail.shift();
-      if (gesture.moved || !gesture.tappable) scrollBy(dx, dy);
+      if (gesture.moved || !gesture.tappable) {
+        if (bookMode && atFit()) scrollBy(dx, 0);
+        else scrollBy(dx, dy);
+      }
     } else if (gesture.type === 'draw') {
       const coalesced = e.getCoalescedEvents?.() ?? [];
       for (const each of coalesced.length ? coalesced : [e]) if (isNew(each)) addPoint(sample(each, gesture.slot));
@@ -2482,6 +2754,9 @@ export function openEditor(root, docId, startPage, memo = null) {
       drawLive();
     } else if (gesture.type === 'crop') {
       moveCrop(toPage(e, gesture.slot));
+    } else if (gesture.type === 'clip') {
+      gesture.to = toPage(e, gesture.slot);
+      drawLive();
     } else if (gesture.type === 'lasso') {
       const [x, y] = toPage(e, gesture.slot);
       const end = gesture.pts.at(-1);
@@ -2536,6 +2811,20 @@ export function openEditor(root, docId, startPage, memo = null) {
         if (gesture.item.tool === 'pen') gesture.item.pts = smoothStroke(gesture.item.pts, view.s);
         commit([gesture.item]);
       }
+    } else if (gesture.type === 'clip') {
+      const { slot, from, to } = gesture;
+      gesture = null;
+      const x0 = Math.max(0, Math.min(from[0], to[0]));
+      const y0 = Math.max(0, Math.min(from[1], to[1]));
+      const x1 = Math.min(slot.page.w, Math.max(from[0], to[0]));
+      const y1 = Math.min(slot.page.h, Math.max(from[1], to[1]));
+      if (x1 - x0 > 8 && y1 - y0 > 8) {
+        clipRect = { page: slot.page.id, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        clipBar.hidden = false;
+        placeClip();
+      }
+      drawLive();
+      return;
     } else if (gesture.type === 'lasso') {
       const { slot, pts } = gesture;
       gesture = null;
@@ -2582,7 +2871,16 @@ export function openEditor(root, docId, startPage, memo = null) {
     else if (gesture.type === 'pan') {
       const { tappable, moved: dragged, time, trail } = gesture;
       if (tappable && !dragged && e.timeStamp - time < 450) tapSelect(toWorld(e));
-      else if (dragged && e.pointerType !== 'mouse') {
+      else if (dragged && bookMode && atFit()) {
+        const end = trail.at(-1);
+        const start = trail.find((p) => end[0] - p[0] < 160 && p !== end) ?? trail.at(-2);
+        const speed = start && end[0] > start[0] ? (end[1] - start[1]) / (end[0] - start[0]) : 0;
+        const shift = end[1] - gesture.from.x;
+        const away = Math.abs(shift) > 50 || Math.abs(speed) > 0.45;
+        const dir = Math.abs(speed) > 0.45 ? -Math.sign(speed) : -Math.sign(shift);
+        if (away) turn(dir);
+        else showBook(bookAt, true);
+      } else if (dragged && e.pointerType !== 'mouse') {
         const end = trail.at(-1);
         const start = trail.find((p) => end[0] - p[0] < 100 && p !== end) ?? trail.at(-2);
         const dt = start ? end[0] - start[0] : 0;
@@ -3112,6 +3410,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   if (!isBoard && !compact) watchTopTap(topTap, signal);
   if (!compact) initHud(signal);
   if (compact) {
+    splitLegacy();
     prefs.tool = 'pen';
     renderOptions();
   }
