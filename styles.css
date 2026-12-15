@@ -604,3 +604,8 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .pop.fancy[data-side="left"]::before { top: var(--ay, 50%); left: -7px; transform: translateY(-50%) rotate(-45deg); }
 .pop.fancy[data-side="right"]::before { top: var(--ay, 50%); left: auto; right: -7px; transform: translateY(-50%) rotate(135deg); }
 .editor[data-dock="left"] .dock-grip svg, .editor[data-dock="right"] .dock-grip svg { transform: rotate(90deg); }
+.doc-tabs { position: relative; }
+.doc-tabs .doc-tab { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .16s ease; }
+.doc-tabs.reordering { touch-action: none; }
+.doc-tab.lifted { position: relative; z-index: 3; transition: none; background: var(--card); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transform-origin: center; opacity: .96; }
+.doc-tab-slot { position: absolute; top: 5px; bottom: 0; border-radius: 8px 8px 0 0; border: 2px dashed rgba(37, 99, 235, .5); border-bottom: 0; background: rgba(37, 99, 235, .1); pointer-events: none; transition: left .16s ease; }

@@ -39,12 +39,94 @@ export function tabStrip(current) {
         el('button', { class: 'name', onclick: () => { if (id !== current) leave(id); } }, title),
         el('button', { class: 'close', 'aria-label': `Close ${title}`, onclick: () => close(id) }, '×'));
     }));
+    enableDrag();
     requestAnimationFrame(() => {
       strip.scrollLeft = kept;
       strip.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       kept = strip.scrollLeft;
     });
   }
+
+  function enableDrag() {
+    const tabs = [...strip.children];
+    tabs.forEach((tab, index) => {
+      let timer = 0;
+      let start = null;
+      let drag = null;
+      const finish = (drop) => {
+        clearTimeout(timer);
+        timer = 0;
+        start = null;
+        if (!drag) return;
+        const { to, ids, raf, slot, block } = drag;
+        drag = null;
+        cancelAnimationFrame(raf);
+        document.removeEventListener('touchmove', block);
+        slot.remove();
+        strip.classList.remove('reordering');
+        suppress = true;
+        setTimeout(() => { suppress = false; }, 0);
+        if (drop && to !== index) {
+          const order = ids.filter((_, at) => at !== index);
+          order.splice(to, 0, ids[index]);
+          save([...order, ...list().filter((id) => !order.includes(id))]);
+        }
+        render();
+      };
+      tab.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.close') || e.button > 0) return;
+        start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        timer = setTimeout(() => {
+          const ids = list().filter(alive);
+          const boxes = tabs.map((node) => ({ left: node.offsetLeft, width: node.offsetWidth }));
+          const slot = el('div', { class: 'doc-tab-slot' });
+          const block = (ev) => ev.preventDefault();
+          slot.style.width = `${boxes[index].width}px`;
+          slot.style.left = `${boxes[index].left}px`;
+          strip.append(slot);
+          document.addEventListener('touchmove', block, { passive: false });
+          strip.classList.add('reordering');
+          tab.classList.add('lifted');
+          try { tab.setPointerCapture(start.id); } catch {}
+          drag = { to: index, ids, slot, block, raf: 0, x: start.x, scroll: strip.scrollLeft, origin: start.x };
+          const step = () => {
+            if (!drag) return;
+            const rect = strip.getBoundingClientRect();
+            const edge = drag.x < rect.left + 50 ? -10 : drag.x > rect.right - 50 ? 10 : 0;
+            if (edge) strip.scrollLeft += edge;
+            update();
+            drag.raf = requestAnimationFrame(step);
+          };
+          const update = () => {
+            const shift = drag.x - drag.origin + (strip.scrollLeft - drag.scroll);
+            const center = boxes[index].left + boxes[index].width / 2 + shift;
+            let target = 0;
+            boxes.forEach((box, at) => { if (at !== index && center > box.left + box.width / 2) target += 1; });
+            const to = Math.min(target, boxes.length - 1);
+            drag.to = to;
+            tab.style.transform = `translateX(${shift}px)`;
+            const gap = boxes[index].width + 2;
+            tabs.forEach((node, at) => {
+              if (at === index) return;
+              node.style.transform = at < index ? (to <= at ? `translateX(${gap}px)` : '') : (to >= at ? `translateX(${-gap}px)` : '');
+            });
+            const slotAt = to < index ? boxes[to].left : boxes[to].left + boxes[to].width - boxes[index].width;
+            slot.style.left = `${slotAt}px`;
+          };
+          step();
+        }, 380);
+      });
+      tab.addEventListener('pointermove', (e) => {
+        if (drag) { drag.x = e.clientX; return; }
+        if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) { clearTimeout(timer); start = null; }
+      });
+      tab.addEventListener('pointerup', () => finish(true));
+      tab.addEventListener('pointercancel', () => finish(false));
+    });
+  }
+
+  let suppress = false;
+  strip.addEventListener('click', (e) => { if (suppress) { e.stopPropagation(); e.preventDefault(); } }, true);
 
   render();
   return { node: strip, render };
