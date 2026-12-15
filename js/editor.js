@@ -1785,6 +1785,19 @@ export function openEditor(root, docId, startPage, memo = null) {
       applyDock();
     });
     for (const type of ['pointerup', 'pointercancel']) toolBarEl.addEventListener(type, () => { swipe = null; });
+    let rim = null;
+    editor.addEventListener('pointerdown', (e) => {
+      const box = editor.getBoundingClientRect();
+      const near = dock === 'right' ? e.clientX > box.right - 70 : dock === 'left' ? e.clientX < box.left + 40 : false;
+      rim = tucked && near ? { x: e.clientX, y: e.clientY } : null;
+    }, true);
+    editor.addEventListener('pointermove', (e) => {
+      if (!rim) return;
+      const dx = e.clientX - rim.x;
+      if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(e.clientY - rim.y)) return;
+      if (dock === 'right' ? dx < 0 : dx > 0) { rim = null; tucked = false; applyDock(); }
+    }, true);
+    for (const type of ['pointerup', 'pointercancel']) editor.addEventListener(type, () => { rim = null; }, true);
     for (const edge of editor.querySelectorAll('.dock-edge')) {
       let from = null;
       const reveal = () => { from = null; if (!tucked) return; tucked = false; applyDock(); };
