@@ -1666,7 +1666,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       prefs.finger = buttonPointer === 'touch';
     }
     buttonPointer = '';
-    popOpen = false;
+    popOpen = prefs.tool === 'shape';
     selection.clear();
     savePrefs();
     renderOptions();
@@ -1693,6 +1693,82 @@ export function openEditor(root, docId, startPage, memo = null) {
       el('label', { class: 'picker', title: 'Custom color' },
         el('input', { type: 'color', value: prefs[key], 'aria-label': 'Custom color', onchange: (e) => apply(e.target.value) }))
     ];
+  }
+
+  const svgOf = (markup) => {
+    const holder = document.createElement('template');
+    holder.innerHTML = markup;
+    return holder.content.firstChild;
+  };
+
+  const SHAPES = [
+    ['line', 'Line', '<path d="M5 19 L19 5"/>'],
+    ['arrow', 'Arrow', '<path d="M5 19 L19 5 M10 5 H19 V14"/>'],
+    ['rect', 'Rectangle', '<rect x="4" y="6" width="16" height="12" rx="2"/>'],
+    ['ellipse', 'Ellipse', '<ellipse cx="12" cy="12" rx="8" ry="6"/>']
+  ];
+
+  const nib = (variable, color) => svgOf(variable
+    ? `<svg viewBox="0 0 40 24" width="40" height="24" fill="none" stroke="${color}" stroke-linecap="round"><path d="M4 19 C7 12 10 6 14 7" stroke-width="1"/><path d="M14 7 C18 8 19 14 22 17" stroke-width="4.4"/><path d="M22 17 C25 20 30 15 36 5" stroke-width="1.2"/></svg>`
+    : `<svg viewBox="0 0 40 24" width="40" height="24" fill="none" stroke="${color}" stroke-linecap="round" stroke-width="2.2"><path d="M4 19 C7 12 10 6 14 7 C18 8 19 14 22 17 C25 20 30 15 36 5"/></svg>`);
+
+  function toolPanel(tool, colorKey) {
+    const section = (label, ...body) => el('div', { class: 'sec' }, el('div', { class: 'sec-label' }, label), ...body);
+    const choice = (on, onclick, ...content) => el('button', { class: on ? 'on' : '', onclick }, ...content);
+    const pick = (key, value) => () => { prefs[key] = value; savePrefs(); renderOptions(); };
+    const thickness = (key) => {
+      const [min, max, step] = [0.5, 10, 0.5];
+      const value = el('span', { class: 'thick-val' });
+      const mark = el('i', { class: 'thick-dot' });
+      const input = el('input', {
+        type: 'range', min: String(min), max: String(max), step: String(step), value: String(prefs[key]), 'aria-label': 'Thickness',
+        oninput: (e) => { prefs[key] = Number(e.target.value); savePrefs(); sync(); }
+      });
+      const sync = () => {
+        const size = Number(input.value);
+        value.textContent = `${size} pt`;
+        input.style.setProperty('--p', `${(size - min) / (max - min) * 100}%`);
+        mark.style.width = mark.style.height = `${2 + size * 0.9}px`;
+        mark.style.background = prefs[colorKey];
+      };
+      sync();
+      return el('div', { class: 'thick' }, el('span', { class: 'thick-mark' }, mark), input, value);
+    };
+    const names = { pen: 'Pen', hl: 'Highlighter', eraser: 'Eraser', shape: 'Shape' };
+    const parts = [el('div', { class: 'pop-title' }, names[tool])];
+    if (compact && (tool === 'pen' || tool === 'hl')) {
+      parts.push(el('div', { class: 'choices-row' }, [['pen', 'Pen'], ['hl', 'Highlighter']].map(([id, label]) =>
+        choice(tool === id, () => { prefs.tool = id; savePrefs(); renderOptions(); }, label))));
+    }
+    if (tool === 'eraser') {
+      parts.push(section('Mode', el('div', { class: 'choices-row' }, [['object', 'Whole'], ['partial', 'Partial']].map(([value, label]) =>
+        choice(prefs.eraser === value, pick('eraser', value), label)))));
+      if (prefs.eraser !== 'object') {
+        parts.push(section('Size', el('div', { class: 'choices-row' }, ERASERS.map(([value, label, width]) =>
+          choice(prefs.eraserSize === value, pick('eraserSize', value), el('i', { class: 'eraser-dot', style: `width:${width * 0.7}px;height:${width * 0.7}px` }))))));
+      }
+      return parts;
+    }
+    if (tool === 'shape') {
+      parts.push(section('Shape', el('div', { class: 'choices-row' }, SHAPES.map(([value, label, body]) => {
+        const button = choice(prefs.shape === value, pick('shape', value),
+          svgOf(`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`));
+        button.setAttribute('aria-label', label);
+        return button;
+      }))));
+    }
+    parts.push(
+      section('Color', el('div', { class: 'swatches' }, swatches(colorKey, tool === 'hl' ? HL_COLORS : PEN_COLORS, () => { popOpen = false; }))),
+      section('Thickness', thickness(tool === 'pen' ? 'penSize' : tool === 'hl' ? 'hlSize' : 'size')));
+    if (tool === 'pen') {
+      parts.push(section('Tip sensitivity', el('div', { class: 'choices-row' }, [[false, 'Persistent'], [true, 'Variable']].map(([value, label]) =>
+        choice(prefs.pressure === value, pick('pressure', value), nib(value, prefs.color), el('span', {}, label))))));
+    }
+    if (tool === 'hl') {
+      parts.push(section('Opacity', el('div', { class: 'choices-row' }, [[0.25, '25%'], [0.5, '50%'], [0.75, '75%'], [1, '100%']].map(([value, label]) =>
+        choice(prefs.hlOpacity === value, pick('hlOpacity', value), label)))));
+    }
+    return parts;
   }
 
   const slider = (label, key, min, max, step) => el('label', {}, label, el('input', {
@@ -1993,7 +2069,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     insertButton?.classList.toggle('on', tool === 'text' || Boolean(placing));
     hint.hidden = !placing;
     hint.textContent = `Tap where you want to insert ${placing === 'link' ? 'link' : 'note'}`;
-    const dotted = tool === 'pen' || tool === 'hl' || tool === 'eraser' || tool === 'tape';
+    const dotted = tool === 'pen' || tool === 'hl' || tool === 'eraser' || tool === 'tape' || tool === 'shape';
     const colorKey = tool === 'hl' ? 'hlColor' : 'color';
     if (dotted) {
       toolbar.querySelector(`[data-tool="${tool}"]`).after(dot);
@@ -2001,44 +2077,21 @@ export function openEditor(root, docId, startPage, memo = null) {
     } else dot.remove();
     pop.hidden = !(dotted && popOpen);
     pop.classList.toggle('tape-pop', tool === 'tape');
+    pop.classList.toggle('fancy', tool !== 'tape');
     if (pop.hidden) tapes.endDeleting();
     if (!pop.hidden) {
       if (tool === 'tape') pop.replaceChildren(...tapes.tapeOptions());
-      else if (tool === 'eraser') {
-        pop.replaceChildren(
-          el('div', { class: 'row' }, segments('eraser', [['object', 'Whole'], ['partial', 'Partial']])),
-          prefs.eraser === 'object' ? '' : el('div', { class: 'row sizes' }, ERASERS.map(([value, label, width]) => el('button', {
-            class: `size${prefs.eraserSize === value ? ' on' : ''}`,
-            'aria-label': label,
-            onclick: () => { prefs.eraserSize = value; savePrefs(); renderOptions(); }
-          }, el('i', { style: `width:${width}px;height:${width}px` })))));
-      } else {
-        pop.replaceChildren(
-          compact ? el('div', { class: 'row' }, [['pen', 'Pen'], ['hl', 'Highlighter']].map(([id, label]) => el('button', {
-            class: tool === id ? 'on' : '',
-            onclick: () => { prefs.tool = id; savePrefs(); renderOptions(); }
-          }, label))) : '',
-          el('div', { class: 'row' }, swatches(colorKey, tool === 'hl' ? HL_COLORS : PEN_COLORS, () => { popOpen = false; })),
-          el('div', { class: 'row' }, slider('Thickness', tool === 'pen' ? 'penSize' : 'hlSize', 0.5, 10, 0.5)),
-          tool === 'pen'
-            ? el('div', { class: 'row' }, el('span', {}, 'Tip sensitivity'), segments('pressure', [[false, 'Persistent'], [true, 'Variable']]))
-            : el('div', { class: 'row' }, el('span', {}, 'Opacity'), segments('hlOpacity', [[0.25, '25%'], [0.5, '50%'], [0.75, '75%'], [1, '100%']])));
-      }
+      else pop.replaceChildren(...toolPanel(tool, colorKey));
       const area = stage.getBoundingClientRect();
       const anchor = dot.getBoundingClientRect();
-      const left = anchor.left + anchor.width / 2 - area.left - pop.offsetWidth / 2;
-      pop.style.left = `${Math.max(8, Math.min(area.width - pop.offsetWidth - 8, left))}px`;
+      const center = anchor.left + anchor.width / 2 - area.left;
+      const left = Math.max(8, Math.min(area.width - pop.offsetWidth - 8, center - pop.offsetWidth / 2));
+      pop.style.left = `${left}px`;
+      pop.style.setProperty('--ax', `${center - left}px`);
     }
     const parts = [];
     const choosing = !tool && selection.size;
-    const drawing = tool === 'shape' || tool === 'text';
-    if (drawing) parts.push(swatches('color'));
-    if (drawing) parts.push(slider('Thickness', 'size', 0.5, 10, 0.5));
-    if (drawing && tool === 'shape') {
-      parts.push(el('select', { onchange: (e) => { prefs.shape = e.target.value; savePrefs(); } },
-        [['line', 'Line'], ['arrow', 'Arrow'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse']].map(([value, label]) =>
-          el('option', { value, selected: prefs.shape === value }, label))));
-    }
+    if (tool === 'text') parts.push(swatches('color'), slider('Thickness', 'size', 0.5, 10, 0.5));
     if (replaying && playback) parts.push(el('button', { onclick: () => { replaying = false; player.audio.pause(); renderOptions(); } }, 'Pause Recording'));
     options.replaceChildren(...parts.flat());
     options.hidden = !options.childElementCount || Boolean(placing);
