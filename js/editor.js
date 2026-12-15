@@ -176,7 +176,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   const toolbar = el('div', { class: 'tools' }, ...(compact
     ? [penButton, toolButton(['eraser', 'Eraser']), toolButton(['text', 'Text Box']), iconButton('photo', 'Photo', addImage), stickerButton()]
     : [
-      ['pen', 'hl', 'eraser', 'shape', 'tape'].map((id) => toolButton(toolOf(id))),
+      ['pen', 'hl', 'eraser', 'text', 'shape', 'tape'].map((id) => toolButton(toolOf(id))),
       el('span', { class: 'divider' }),
       toolButton(toolOf('lasso')),
       clipButton,
@@ -1722,8 +1722,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     const section = (label, ...body) => el('div', { class: 'sec' }, el('div', { class: 'sec-label' }, label), ...body);
     const choice = (on, onclick, ...content) => el('button', { class: on ? 'on' : '', onclick }, ...content);
     const pick = (key, value) => () => { prefs[key] = value; savePrefs(); renderOptions(); };
-    const thickness = (key, max = 10, tint = colorKey) => {
-      const [min, step] = [0.5, 0.5];
+    const thickness = (key, { min = 0.5, max = 10, step = 0.5, tint = colorKey } = {}) => {
       const value = el('span', { class: 'thick-val' });
       const mark = el('i', { class: 'thick-dot' });
       const input = el('input', {
@@ -1734,13 +1733,16 @@ export function openEditor(root, docId, startPage, memo = null) {
         const size = Number(input.value);
         value.textContent = `${size} pt`;
         input.style.setProperty('--p', `${(size - min) / (max - min) * 100}%`);
-        mark.style.width = mark.style.height = `${2 + size * 0.9}px`;
+        mark.style.width = mark.style.height = `${Math.min(16, 2 + size * 0.9)}px`;
         mark.style.background = prefs[tint] || '#9ca3af';
       };
       sync();
       return el('div', { class: 'thick' }, el('span', { class: 'thick-mark' }, mark), input, value);
     };
     const names = { pen: 'Pen', hl: 'Highlighter', eraser: 'Eraser', shape: 'Shape', text: 'Text' };
+    if (tool === 'tape') {
+      return [...tapes.tapeOptions({ section, range: (key, min, max, step) => thickness(key, { min, max, step, tint: '' }) })];
+    }
     const parts = [el('div', { class: 'pop-title' }, names[tool])];
     if (compact && (tool === 'pen' || tool === 'hl')) {
       parts.push(el('div', { class: 'choices-row' }, [['pen', 'Pen'], ['hl', 'Highlighter']].map(([id, label]) =>
@@ -1768,7 +1770,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       if (textMore) {
         parts.push(
           section('Border color', tintRow('textBorder', ['#dc2626', '#f59e0b', '#facc15', '#16a34a', '#2563eb'])),
-          section('Border thickness', thickness('textBorderSize', 6, 'textBorder')),
+          section('Border thickness', thickness('textBorderSize', { max: 6, tint: 'textBorder' })),
           section('Border style', el('div', { class: 'choices-row' }, dashes.map(([value, dash]) => {
             const button = choice(prefs.textBorderStyle === value, pick('textBorderStyle', value),
               svgOf(`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="${dash}"><path d="M5 19 L19 5"/></svg>`));
@@ -2105,22 +2107,20 @@ export function openEditor(root, docId, startPage, memo = null) {
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     }
-    insertButton?.classList.toggle('on', tool === 'text' || Boolean(placing));
+    insertButton?.classList.toggle('on', Boolean(placing));
     hint.hidden = !placing;
     hint.textContent = `Tap where you want to insert ${placing === 'link' ? 'link' : 'note'}`;
     const dotted = tool === 'pen' || tool === 'hl' || tool === 'eraser' || tool === 'tape' || tool === 'shape' || tool === 'text';
     const colorKey = tool === 'hl' ? 'hlColor' : tool === 'text' ? 'textColor' : 'color';
     if (dotted) {
-      (toolbar.querySelector(`[data-tool="${tool}"]`) ?? insertButton).after(dot);
+      toolbar.querySelector(`[data-tool="${tool}"]`).after(dot);
       dot.style.background = tool === 'eraser' ? '#9ca3af' : tool === 'tape' ? tapes.tapePaint() : prefs[colorKey];
     } else dot.remove();
     pop.hidden = !(dotted && popOpen);
-    pop.classList.toggle('tape-pop', tool === 'tape');
-    pop.classList.toggle('fancy', tool !== 'tape');
+    pop.classList.add('fancy');
     if (pop.hidden) tapes.endDeleting();
     if (!pop.hidden) {
-      if (tool === 'tape') pop.replaceChildren(...tapes.tapeOptions());
-      else pop.replaceChildren(...toolPanel(tool, colorKey));
+      pop.replaceChildren(...toolPanel(tool, colorKey));
       const area = stage.getBoundingClientRect();
       const anchor = dot.getBoundingClientRect();
       const center = anchor.left + anchor.width / 2 - area.left;
@@ -3074,7 +3074,6 @@ export function openEditor(root, docId, startPage, memo = null) {
       return button;
     };
     const close = popover(anchor, 'insert-tray',
-      tile('text', 'Text Box', pick(() => setTool('text'))),
       tile('photo', 'Photo', pick(addImage)),
       tile('sticker', 'Stickers', pick(() => stickers.toggle(insertButton, stage))),
       place('memo', 'Memo'),

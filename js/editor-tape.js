@@ -41,7 +41,7 @@ export function createTapes(deps) {
     deps.rerender();
   }
 
-  function tapeOptions() {
+  function tapeOptions({ section, range }) {
     const choose = (id) => { prefs.tape = id; savePrefs(); deps.closePop(); deps.rerender(); };
     const face = (skin, blob) => {
       const url = tapeSwatch(skin, blob, 56, () => deps.rerender()).toDataURL();
@@ -52,19 +52,19 @@ export function createTapes(deps) {
       extra ?? null);
     const photos = tapeSkins();
     return [
-      el('div', { class: 'tape-head' },
-        el('span', {}, 'Masking Tape'),
+      el('div', { class: 'pop-head' },
+        el('div', { class: 'pop-title' }, 'Masking Tape'),
         photos.length ? el('button', {
           class: `bare tape-del${tapeDeleting ? ' on' : ''}`, 'aria-label': tapeDeleting ? 'Done' : 'Delete photo tapes', title: tapeDeleting ? 'Done' : 'Delete photo tapes',
           onclick: () => { tapeDeleting = !tapeDeleting; deps.rerender(); }
         }, tapeDeleting ? 'Done' : icon('trash')) : null),
-      el('div', { class: 'tape-grid' }, TAPE_SOLIDS.map((color) => cell(color, color))),
-      el('div', { class: 'tape-grid' },
+      section('Color', el('div', { class: 'tape-grid' }, TAPE_SOLIDS.map((color) => cell(color, color)))),
+      section('Pattern', el('div', { class: 'tape-grid' },
         TAPE_PATTERNS.map((name) => cell(name, name)),
         photos.map((skin) => cell(`photo:${skin.id}`, undefined, skin.blob, tapeDeleting
           ? el('button', { class: 'tape-x', 'aria-label': 'Delete this tape', onclick: () => removeTapePhoto(skin) }, '×') : null)),
-        el('button', { class: 'tape-add', 'aria-label': 'Add photo tape', title: 'Add photo tape', onclick: addTapePhoto }, icon('add'))),
-      el('div', { class: 'row' }, deps.slider('Width', 'tapeSize', 8, 48, 2))
+        el('button', { class: 'tape-add', 'aria-label': 'Add photo tape', title: 'Add photo tape', onclick: addTapePhoto }, icon('add')))),
+      section('Width', range('tapeSize', 8, 48, 2))
     ];
   }
 
