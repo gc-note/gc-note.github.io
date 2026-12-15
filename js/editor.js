@@ -10,7 +10,6 @@ import { pencilOnly, pencilSwitch } from './account.js';
 import { openHelp } from './help.js';
 import { watchTopTap } from './topscroll.js';
 import { lassoTargets } from './lasso.js';
-import { initHud, hudSwitch } from './perfhud.js';
 import { scribbleEnabled, scribbleSwitch, scribbleTargets } from './scribble.js';
 import { HOLD, recognize, snapEnabled, snapSwitch } from './shapesnap.js';
 import { smoothStroke, smoothingControl } from './smooth.js';
@@ -3238,7 +3237,7 @@ export function openEditor(root, docId, startPage, memo = null) {
       row('export-png', 'Export page as PNG', () => runExport('png')),
       row('recordings', 'Recordings', () => togglePanel('recordings')),
       el('hr', {}),
-      themeControl(), smoothingControl(), snapSwitch(), scribbleSwitch(), pencilSwitch(), hudSwitch(signal),
+      themeControl(), smoothingControl(), snapSwitch(), scribbleSwitch(), pencilSwitch(),
       el('hr', {}),
       el('button', { onclick: () => { close(); openHelp(anchor); } }, icon('help'), 'Help'));
   }
@@ -3556,7 +3555,6 @@ export function openEditor(root, docId, startPage, memo = null) {
   renderOptions();
   applyDisplay();
   if (!isBoard && !compact) watchTopTap(topTap, signal);
-  if (!compact) initHud(signal);
   if (compact) {
     splitLegacy();
     spareSoon();
