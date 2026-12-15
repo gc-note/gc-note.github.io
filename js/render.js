@@ -395,6 +395,8 @@ export function tapeSwatch(skin, blob, px, onReady) {
   return canvas;
 }
 
+const TEXT_DASHES = { solid: [], dotted: [0.01, 2.2], dashed: [3, 2.2], long: [6, 3], dashdot: [5, 2, 0.01, 2] };
+
 export function drawItem(ctx, item, onLoad, playing, label) {
   if (item.type === 'tape') drawTape(ctx, item, onLoad);
   else   if (item.type === 'audio') drawIcon(ctx, item, onLoad, playing ? 'pause-box' : 'play-box');
@@ -405,6 +407,19 @@ export function drawItem(ctx, item, onLoad, playing, label) {
   else if (item.type === 'shape') drawShape(ctx, item);
   else if (item.type === 'text') {
     ctx.save();
+    if (item.bg) {
+      ctx.fillStyle = item.bg;
+      ctx.fillRect(item.x - 4, item.y - 4, item.w + 8, item.h + 8);
+    }
+    if (item.border) {
+      const width = item.bw || 1;
+      ctx.strokeStyle = item.border;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.setLineDash((TEXT_DASHES[item.bs] ?? []).map((v) => v * Math.max(width, 1.5)));
+      ctx.strokeRect(item.x - 4, item.y - 4, item.w + 8, item.h + 8);
+      ctx.setLineDash([]);
+    }
     ctx.fillStyle = item.color;
     ctx.font = `${item.size}px ${FONT}`;
     ctx.textBaseline = 'top';

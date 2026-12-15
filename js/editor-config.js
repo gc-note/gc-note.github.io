@@ -33,6 +33,12 @@ export const prefs = {
   recent: {},
   tape: TAPE_SOLIDS[0],
   tapeSize: 18,
+  textColor: '#111827',
+  textSize: 16,
+  textBorder: '',
+  textBorderSize: 1,
+  textBorderStyle: 'solid',
+  textBg: '',
   ...stored,
   ...(stored.version !== 2 && { eraser: 'partial', version: 2 })
 };
