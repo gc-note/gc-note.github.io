@@ -2834,7 +2834,12 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (gesture.type === 'pinch') {
       if (touchList().length < 2) return;
       const next = pinchState();
-      if (Math.abs(next.d - gesture.d0) > 14 || dist(next.cx, next.cy, gesture.cx0, gesture.cy0) > 16) gesture.moved = true;
+      if (!gesture.moved) {
+        if (Math.abs(next.d - gesture.d0) <= 14 && dist(next.cx, next.cy, gesture.cx0, gesture.cy0) <= 16) return;
+        gesture.moved = true;
+        Object.assign(gesture, next);
+        return;
+      }
       view.x += next.cx - gesture.cx;
       view.y += next.cy - gesture.cy;
       zoomAt(next.cx, next.cy, next.d / gesture.d);
@@ -2919,10 +2924,11 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (!pointers.delete(e.pointerId) || !gesture) return;
     if (gesture.type === 'pinch') {
       if (touchList().length < 2) {
-        const tapped = !cancelled && !gesture.moved && performance.now() - gesture.t0 < 280;
+        const moved = gesture.moved;
+        const tapped = !cancelled && !moved && performance.now() - gesture.t0 < 280;
         gesture = null;
         if (tapped) swapEraser();
-        else snapToFit();
+        else if (moved) snapToFit();
       }
       return;
     }
