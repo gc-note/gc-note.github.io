@@ -99,10 +99,15 @@ export function tabStrip(current) {
           };
           const update = () => {
             const shift = drag.x - drag.origin + (strip.scrollLeft - drag.scroll);
-            const center = boxes[index].left + boxes[index].width / 2 + shift;
-            let target = 0;
-            boxes.forEach((box, at) => { if (at !== index && center > box.left + box.width / 2) target += 1; });
-            const to = Math.min(target, boxes.length - 1);
+            const rect = strip.getBoundingClientRect();
+            const px = drag.x - rect.left + strip.scrollLeft;
+            const held = boxes[drag.to];
+            const room = held.width * 0.18;
+            let to = drag.to;
+            if (px < held.left - room || px > held.left + held.width + room) {
+              to = boxes.findIndex((box) => px < box.left + box.width);
+              if (to < 0) to = boxes.length - 1;
+            }
             drag.to = to;
             tab.style.transform = `translateX(${shift}px)`;
             const gap = boxes[index].width + 2;
@@ -110,8 +115,7 @@ export function tabStrip(current) {
               if (at === index) return;
               node.style.transform = at < index ? (to <= at ? `translateX(${gap}px)` : '') : (to >= at ? `translateX(${-gap}px)` : '');
             });
-            const slotAt = to < index ? boxes[to].left : boxes[to].left + boxes[to].width - boxes[index].width;
-            slot.style.left = `${slotAt}px`;
+            slot.style.left = `${boxes[to].left}px`;
           };
           step();
         }, 380);
