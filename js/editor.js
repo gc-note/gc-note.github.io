@@ -241,7 +241,8 @@ export function openEditor(root, docId, startPage, memo = null) {
       tabs.node]),
     el('div', { class: 'body' }, side, stage, el('aside', { class: 'side right', hidden: true })),
     el('div', { class: 'dimmer' }),
-    ...(compact ? [] : ['top', 'left', 'right'].map((side) => el('div', { class: `dock-zone ${side}` })))
+    ...(compact ? [] : ['top', 'left', 'right'].map((side) => el('div', { class: `dock-zone ${side}` }))),
+    ...(compact ? [] : ['left', 'right'].map((side) => el('div', { class: `dock-edge ${side}` })))
   ));
   const editor = root.firstChild;
   const rightSide = editor.querySelector('.side.right');
@@ -1716,6 +1717,7 @@ export function openEditor(root, docId, startPage, memo = null) {
   function applyDock() {
     editor.dataset.dock = dock;
     toolBarEl.classList.toggle('tucked', dock !== 'top' && tucked);
+    editor.dataset.tucked = dock !== 'top' && tucked ? '1' : '';
     popOpen = false;
     renderOptions();
   }
@@ -1783,6 +1785,19 @@ export function openEditor(root, docId, startPage, memo = null) {
       applyDock();
     });
     for (const type of ['pointerup', 'pointercancel']) toolBarEl.addEventListener(type, () => { swipe = null; });
+    for (const edge of editor.querySelectorAll('.dock-edge')) {
+      let from = null;
+      const reveal = () => { from = null; if (!tucked) return; tucked = false; applyDock(); };
+      edge.addEventListener('pointerdown', (e) => { from = e.clientX; try { edge.setPointerCapture(e.pointerId); } catch {} });
+      edge.addEventListener('pointermove', (e) => {
+        if (from === null) return;
+        const dx = e.clientX - from;
+        if (edge.classList.contains('left') ? dx > 16 : dx < -16) reveal();
+      });
+      edge.addEventListener('click', reveal);
+      edge.addEventListener('pointerup', () => { from = null; });
+      edge.addEventListener('pointercancel', () => { from = null; });
+    }
     toolBarEl.addEventListener('click', (e) => {
       if (swiped) {
         swiped = false;

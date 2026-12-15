@@ -589,11 +589,12 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .editor[data-dock="left"] > .tool-bar, .editor[data-dock="right"] > .tool-bar { position: absolute; z-index: 6; top: 50%; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; max-height: calc(100% - 140px); overflow-y: auto; scrollbar-width: none; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); touch-action: pan-y; transform: translate(var(--tx, 0), -50%); transition: transform .22s ease; }
 .editor[data-dock="left"] > .tool-bar { left: 8px; }
 .editor[data-dock="right"] > .tool-bar { right: 30px; }
-.editor[data-dock="left"] > .tool-bar.tucked { --tx: calc(-100% - 8px + 22px); }
-.editor[data-dock="right"] > .tool-bar.tucked { --tx: calc(100% + 8px); }
-.editor[data-dock="left"] > .tool-bar.tucked::after, .editor[data-dock="right"] > .tool-bar.tucked::after { content: ''; position: absolute; top: 50%; width: 4px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--soft); opacity: .6; }
-.editor[data-dock="left"] > .tool-bar.tucked::after { right: 6px; }
-.editor[data-dock="right"] > .tool-bar.tucked::after { left: 6px; }
+.editor[data-dock="left"] > .tool-bar.tucked { --tx: calc(-100% - 20px); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+.editor[data-dock="right"] > .tool-bar.tucked { --tx: calc(100% + 50px); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+.dock-edge { display: none; position: absolute; z-index: 7; top: 110px; bottom: 20px; width: 26px; touch-action: none; }
+.editor[data-tucked="1"] .dock-edge { display: block; }
+.dock-edge.left { left: 0; }
+.dock-edge.right { right: 30px; }
 .editor[data-dock="left"] > .tool-bar::before, .editor[data-dock="right"] > .tool-bar::before { display: none; }
 .editor[data-dock="left"] .tool-bar .tools, .editor[data-dock="right"] .tool-bar .tools { flex-direction: column; gap: 4px; margin: 0; }
 .editor[data-dock="left"] .tool-bar .fixed, .editor[data-dock="right"] .tool-bar .fixed { flex-direction: column; flex: 0 0 auto; margin: 0; gap: 4px; }
@@ -602,4 +603,4 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .pop.fancy[data-side] { top: auto; }
 .pop.fancy[data-side="left"]::before { top: var(--ay, 50%); left: -7px; transform: translateY(-50%) rotate(-45deg); }
 .pop.fancy[data-side="right"]::before { top: var(--ay, 50%); left: auto; right: -7px; transform: translateY(-50%) rotate(135deg); }
-.editor .tool-bar.tucked > * { opacity: 0; pointer-events: none; }
+.editor[data-dock="left"] .dock-grip svg, .editor[data-dock="right"] .dock-grip svg { transform: rotate(90deg); }
