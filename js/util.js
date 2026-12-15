@@ -3,6 +3,12 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 export const tinted = (name) => el('span', { class: 'tint', style: `--m: url(icons/ui/${name}-fill.png)` }, icon(name));
 export const icon = (name) => el('img', { src: `icons/ui/${name}.png`, alt: '', class: 'icon', draggable: 'false' });
 
+export const svgOf = (markup) => {
+  const holder = document.createElement('template');
+  holder.innerHTML = markup;
+  return holder.content.firstChild;
+};
+
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {

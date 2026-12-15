@@ -33,6 +33,7 @@ export const prefs = {
   recent: {},
   tape: TAPE_SOLIDS[0],
   tapeSize: 18,
+  dock: 'top',
   textColor: '#111827',
   textSize: 16,
   textBorder: '',

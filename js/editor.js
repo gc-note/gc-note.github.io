@@ -19,7 +19,7 @@ import { bounds, hits, densify, dist, transform, cluster } from './geometry.js';
 import { createRecorder, createPlayer } from './audio.js';
 import { stickerPanel } from './stickers.js';
 import { exportDoc, exportImage, pageCanvas, regionBlob } from './export.js';
-import { el, uid, toast, confirmDialog, pickFile, debounce, icon, tinted, dropdown, popover, download } from './util.js';
+import { el, uid, toast, confirmDialog, pickFile, debounce, icon, tinted, svgOf, dropdown, popover, download } from './util.js';
 import { syncBadge } from './status.js';
 import { configured, stale, renew } from './auth.js';
 import * as pdftext from './pdftext.js';
@@ -169,6 +169,8 @@ export function openEditor(root, docId, startPage, memo = null) {
   const clipButton = compact ? null : el('button', { class: 'iconic clip-button', 'aria-label': 'Copy Area', title: 'Copy Area', onclick: () => setClip(!clipMode) }, icon('clip'));
   const toolOf = (id) => TOOLS.find(([tool]) => tool === id);
   const tile = (name, label, onclick) => el('button', { class: 'iconic tile', onclick }, icon(name), el('span', {}, label));
+  const dockGrip = compact ? null : el('button', { class: 'dock-grip', 'aria-label': 'Move toolbar', title: 'Hold and drag to move' },
+    svgOf('<svg viewBox="0 0 24 24" width="22" height="22"><rect x="8" y="5" width="2.6" height="14" rx="1.3" fill="currentColor"/><rect x="13.4" y="5" width="2.6" height="14" rx="1.3" fill="currentColor"/></svg>'));
   const insertButton = compact ? null : el('button', {
     class: 'iconic insert-button', 'aria-label': 'Insert', title: 'Insert',
     onclick: (e) => openInsert(e.currentTarget)
@@ -235,10 +237,11 @@ export function openEditor(root, docId, startPage, memo = null) {
     ...(compact ? [memoBar, el('div', { class: 'bar sub tool-bar' }, toolbar)] : [
       modes,
       el('div', { class: 'bar sub tool-bar' }, toolbar,
-        el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton, redoButton)),
+        el('div', { class: 'fixed' }, recordButton, el('span', { class: 'divider' }), undoButton, redoButton, dockGrip)),
       tabs.node]),
     el('div', { class: 'body' }, side, stage, el('aside', { class: 'side right', hidden: true })),
-    el('div', { class: 'dimmer' })
+    el('div', { class: 'dimmer' }),
+    ...(compact ? [] : ['top', 'left', 'right'].map((side) => el('div', { class: `dock-zone ${side}` })))
   ));
   const editor = root.firstChild;
   const rightSide = editor.querySelector('.side.right');
@@ -1695,12 +1698,6 @@ export function openEditor(root, docId, startPage, memo = null) {
     ];
   }
 
-  const svgOf = (markup) => {
-    const holder = document.createElement('template');
-    holder.innerHTML = markup;
-    return holder.content.firstChild;
-  };
-
   const SHAPES = [
     ['line', 'Line', '<path d="M5 19 L19 5"/>'],
     ['arrow', 'Arrow', '<path d="M5 19 L19 5 M10 5 H19 V14"/>'],
@@ -1711,6 +1708,95 @@ export function openEditor(root, docId, startPage, memo = null) {
   const nib = (variable, color) => svgOf(variable
     ? `<svg viewBox="0 0 40 24" width="40" height="24" fill="none" stroke="${color}" stroke-linecap="round"><path d="M4 19 C7 12 10 6 14 7" stroke-width="1"/><path d="M14 7 C18 8 19 14 22 17" stroke-width="4.4"/><path d="M22 17 C25 20 30 15 36 5" stroke-width="1.2"/></svg>`
     : `<svg viewBox="0 0 40 24" width="40" height="24" fill="none" stroke="${color}" stroke-linecap="round" stroke-width="2.2"><path d="M4 19 C7 12 10 6 14 7 C18 8 19 14 22 17 C25 20 30 15 36 5"/></svg>`);
+
+  let dock = 'top';
+  let tucked = false;
+  const toolBarEl = compact ? null : editor.querySelector('.tool-bar');
+
+  function applyDock() {
+    editor.dataset.dock = dock;
+    toolBarEl.classList.toggle('tucked', dock !== 'top' && tucked);
+    popOpen = false;
+    renderOptions();
+  }
+
+  function initDock() {
+    dock = ['top', 'left', 'right'].includes(prefs.dock) ? prefs.dock : 'top';
+    const zones = Object.fromEntries(['top', 'left', 'right'].map((side) => [side, editor.querySelector(`.dock-zone.${side}`)]));
+    const zoneAt = (x) => {
+      const box = editor.getBoundingClientRect();
+      if (x < box.left + box.width * 0.22) return 'left';
+      if (x > box.right - box.width * 0.22) return 'right';
+      return 'top';
+    };
+    let timer = 0;
+    let start = null;
+    let target = null;
+    const mark = () => { for (const [side, zone] of Object.entries(zones)) zone.classList.toggle('on', side === target); };
+    dockGrip.addEventListener('pointerdown', (e) => {
+      start = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => {
+        target = dock;
+        editor.classList.add('docking');
+        dockGrip.setPointerCapture(e.pointerId);
+        mark();
+      }, 380);
+    });
+    dockGrip.addEventListener('pointermove', (e) => {
+      if (target) { target = zoneAt(e.clientX); mark(); return; }
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) { clearTimeout(timer); start = null; }
+    });
+    const release = (drop) => {
+      clearTimeout(timer);
+      start = null;
+      if (!target) return;
+      const next = target;
+      target = null;
+      editor.classList.remove('docking');
+      if (drop && next !== dock) {
+        dock = next;
+        tucked = false;
+        prefs.dock = dock;
+        savePrefs();
+        applyDock();
+      }
+    };
+    dockGrip.addEventListener('pointerup', () => release(true));
+    dockGrip.addEventListener('pointercancel', () => release(false));
+
+    let swipe = null;
+    let swiped = false;
+    toolBarEl.addEventListener('pointerdown', (e) => {
+      swiped = false;
+      swipe = dock !== 'top' && !e.target.closest('.dock-grip') ? { x: e.clientX, y: e.clientY } : null;
+    });
+    toolBarEl.addEventListener('pointermove', (e) => {
+      if (!swipe) return;
+      const dx = e.clientX - swipe.x;
+      const dy = e.clientY - swipe.y;
+      if (Math.abs(dx) < 24 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const toward = dock === 'left' ? dx < 0 : dx > 0;
+      if (toward === tucked) return;
+      tucked = toward;
+      swiped = true;
+      swipe = null;
+      applyDock();
+    });
+    for (const type of ['pointerup', 'pointercancel']) toolBarEl.addEventListener(type, () => { swipe = null; });
+    toolBarEl.addEventListener('click', (e) => {
+      if (swiped) {
+        swiped = false;
+        e.stopPropagation();
+        e.preventDefault();
+      } else if (tucked && dock !== 'top') {
+        tucked = false;
+        e.stopPropagation();
+        e.preventDefault();
+        applyDock();
+      }
+    }, true);
+    applyDock();
+  }
 
   let textMore = false;
 
@@ -2123,11 +2209,23 @@ export function openEditor(root, docId, startPage, memo = null) {
       pop.replaceChildren(...toolPanel(tool, colorKey));
       const area = stage.getBoundingClientRect();
       const anchor = dot.getBoundingClientRect();
-      const center = anchor.left + anchor.width / 2 - area.left;
-      const left = Math.max(8, Math.min(area.width - pop.offsetWidth - 8, center - pop.offsetWidth / 2));
-      pop.style.left = `${left}px`;
-      pop.style.setProperty('--ax', `${center - left}px`);
       pop.style.setProperty('--sh', `${area.height}px`);
+      if (dock !== 'top') {
+        const bar = toolBarEl.getBoundingClientRect();
+        const centerY = anchor.top + anchor.height / 2 - area.top;
+        const top = Math.max(8, Math.min(area.height - pop.offsetHeight - 8, centerY - 48));
+        pop.style.top = `${top}px`;
+        pop.style.left = `${dock === 'left' ? bar.right - area.left + 12 : bar.left - area.left - pop.offsetWidth - 12}px`;
+        pop.style.setProperty('--ay', `${centerY - top}px`);
+        pop.dataset.side = dock;
+      } else {
+        const center = anchor.left + anchor.width / 2 - area.left;
+        const left = Math.max(8, Math.min(area.width - pop.offsetWidth - 8, center - pop.offsetWidth / 2));
+        pop.style.top = '';
+        pop.style.left = `${left}px`;
+        pop.style.setProperty('--ax', `${center - left}px`);
+        delete pop.dataset.side;
+      }
     }
     const parts = [];
     const choosing = !tool && selection.size;
@@ -3422,6 +3520,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (document.hidden) saveView();
     else keepAwake();
   }, { signal });
+  if (!compact) initDock();
   const observer = new ResizeObserver(onResize);
   relayout();
   observer.observe(stage);
