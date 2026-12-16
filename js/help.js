@@ -58,6 +58,16 @@ const SLIDES = [
     art: svg(`${PAGE}<path class="r-line r-1" pathLength="1" d="M40 42 C 56 26,66 58,82 40 S 108 30,124 44 S 150 52,166 40 S 186 38,198 44" fill="none" stroke="#12284c" stroke-width="3" stroke-linecap="round"/><path class="r-line r-2" pathLength="1" d="M40 66 C 54 52,70 82,86 64 S 112 56,128 68 S 156 76,172 64 S 190 62,200 68" fill="none" stroke="#12284c" stroke-width="3" stroke-linecap="round"/><path class="r-line r-3" pathLength="1" d="M40 90 C 58 76,70 102,90 88 S 118 80,136 92 S 160 98,180 88" fill="none" stroke="#12284c" stroke-width="3" stroke-linecap="round"/><g class="r-rec"><circle class="h-rec" cx="36" cy="22" r="6" fill="#dc2626"/><text x="48" y="26" font-size="11" font-weight="600" fill="#dc2626">REC</text></g><circle class="r-tap" cx="110" cy="64" r="16" fill="none" stroke="#1668d9" stroke-width="3"/><g class="r-play"><rect x="160" y="14" width="52" height="24" rx="12" fill="#1668d9"/><path d="M173 21 v10 l8 -5z" fill="#fff"/>${[0, 1, 2].map((i) => `<rect class="h-bar" style="animation-delay:${i * 0.2}s" x="${187 + i * 7}" y="20" width="4" height="12" rx="2" fill="#fff"/>`).join('')}</g>`)
   },
   {
+    title: 'Move the Toolbar',
+    text: 'Press and hold the = grip on the toolbar, then drag it to the top, left or right edge. On the left or right, swipe it toward the screen edge to hide it, and swipe in from that edge to bring it back.',
+    art: svg(`${PAGE}${lines(30, [120, 100, 130])}<g><rect x="30" y="20" width="22" height="80" rx="11" fill="#fff" stroke="#1668d9" stroke-width="2.5"/><circle cx="41" cy="36" r="4" fill="#12284c"/><circle cx="41" cy="52" r="4" fill="#fda4af"/><circle cx="41" cy="68" r="4" fill="#fde047"/><path d="M36 88 h10 M36 93 h10" stroke="#5b6b85" stroke-width="2" stroke-linecap="round"/><animateTransform attributeName="transform" type="translate" dur="4s" repeatCount="indefinite" calcMode="linear" keyTimes="0;.35;.55;.85;1" values="0 0;0 0;-50 0;-50 0;0 0"/></g>`)
+  },
+  {
+    title: 'Reorder Tabs',
+    text: 'Hold a document tab for a moment, then drag it. The other tabs make room and a dashed slot shows where it will land. Let go to drop it in place.',
+    art: svg(`${PAGE}<rect x="34" y="26" width="52" height="22" rx="6" fill="#dcecfd" stroke="#c9d8ec"/><rect x="154" y="26" width="52" height="22" rx="6" fill="#dcecfd" stroke="#c9d8ec"/><rect x="94" y="26" width="52" height="22" rx="6" fill="none" stroke="#1668d9" stroke-width="2" stroke-dasharray="4 3"/><g><rect x="34" y="26" width="52" height="22" rx="6" fill="#1668d9" opacity=".85"/><animateTransform attributeName="transform" type="translate" dur="3.6s" repeatCount="indefinite" calcMode="linear" keyTimes="0;.25;.7;.9;1" values="0 0;0 0;60 -4;60 0;0 0"/></g>${lines(66, [140, 110, 130])}`)
+  },
+  {
     title: 'Your notes live in your Drive',
     text: 'Everything is saved in your own Google Drive, in a folder named G-Note. You can keep writing offline. G-Note syncs when you are back online.',
     art: svg(`<path d="M78 92 h86 a24 24 0 0 0 2 -48 a34 34 0 0 0 -64 -8 a28 28 0 0 0 -24 56z" fill="#dcecfd" stroke="#1668d9" stroke-width="3" stroke-linejoin="round"/><g class="h-sync"><path d="M120 82 v-24 m-10 10 l10 -12 l10 12" fill="none" stroke="#12284c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>`)
