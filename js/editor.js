@@ -7,7 +7,7 @@ import { display, displayPopup } from './display.js';
 import { linkPopup, translatePopup, webAddress } from './popups.js';
 import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
-import { slideIn, slideOut, spring } from './motion.js';
+import { enterFrom, slideIn, slideOut, spring } from './motion.js';
 import { openHelp } from './help.js';
 import { watchTopTap } from './topscroll.js';
 import { lassoTargets } from './lasso.js';
@@ -245,6 +245,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     ...(compact ? [] : ['left', 'right'].map((side) => el('div', { class: `dock-edge ${side}` })))
   ));
   const editor = root.firstChild;
+  if (!compact) enterFrom(editor);
   const rightSide = editor.querySelector('.side.right');
   const dimmer = editor.querySelector('.dimmer');
   const seekRange = el('input', { type: 'range', min: 0, step: 0.1, 'aria-label': 'Playback position' });

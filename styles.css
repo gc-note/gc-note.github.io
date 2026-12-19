@@ -622,3 +622,5 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
   .doc-tabs .doc-tab, .tool-bar button, .modes button { transition: none; }
   .menu-layer > .menu { animation: none; }
 }
+.library .card .open:active { transform: scale(.97); transition: transform 100ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .library .card .open { transition: none; } }

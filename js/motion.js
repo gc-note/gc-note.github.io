@@ -53,3 +53,36 @@ export function slideOut(node, to, done) {
     run.cancel();
   };
 }
+
+let origin = null;
+let fromEditor = false;
+
+export function rememberOrigin(rect) {
+  origin = { rect, at: Date.now() };
+}
+
+export function enterFrom(node) {
+  fromEditor = true;
+  const from = origin;
+  origin = null;
+  if (reduced()) return;
+  const box = node.getBoundingClientRect();
+  if (!from || Date.now() - from.at > 4000 || !box.width) {
+    node.animate([{ opacity: 0.4, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+    return;
+  }
+  const r = from.rect;
+  node.style.transformOrigin = '0 0';
+  const run = node.animate([
+    { transform: `translate(${r.left - box.left}px, ${r.top - box.top}px) scale(${r.width / box.width}, ${r.height / box.height})`, opacity: 0.35, borderRadius: '18px' },
+    { transform: 'none', opacity: 1, borderRadius: '0px' }
+  ], { duration: 420, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+  run.onfinish = () => { node.style.transformOrigin = ''; };
+}
+
+export function enterLibrary(node) {
+  if (!fromEditor) return;
+  fromEditor = false;
+  if (reduced()) return;
+  node.animate([{ opacity: 0.3, transform: 'scale(1.05)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+}

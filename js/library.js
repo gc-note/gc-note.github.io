@@ -6,6 +6,7 @@ import { el, ask, confirmDialog, pickFile, toast, debounce, uid, icon, dropdown,
 import { syncBadge } from './status.js';
 import { accountBar } from './account.js';
 import { openHelp } from './help.js';
+import { enterLibrary, rememberOrigin } from './motion.js';
 
 const TYPES = { notebook: 'PDF', whiteboard: 'Whiteboard', text: 'Text' };
 const SORTS = { created: 'Date Created', name: 'Name', opened: 'Last Opened' };
@@ -411,7 +412,7 @@ export function openLibrary(root, user, onSignOut) {
       el('button', {
         class: 'open',
         'aria-pressed': picked ? String(picked.has(doc.id)) : undefined,
-        onclick: (e) => (picked ? toggle(doc.id) : doc.trashed ? docMenu(doc, e.currentTarget) : open(doc.id))
+        onclick: (e) => (picked ? toggle(doc.id) : doc.trashed ? docMenu(doc, e.currentTarget) : (rememberOrigin(e.currentTarget.closest('.card').getBoundingClientRect()), open(doc.id)))
       }, cover(doc), el('strong', { class: 'name', title: doc.title, 'data-full': doc.title }, doc.title)),
       picked ? el('span', { class: 'check' }) : '',
       el('div', { class: 'meta' },
@@ -432,6 +433,7 @@ export function openLibrary(root, user, onSignOut) {
       el('button', { onclick: () => create('whiteboard') }, icon('add'), 'New Whiteboard')),
     el('div', { class: 'body' }, nav, el('main', {}, heading, grid))));
 
+  enterLibrary(root.firstChild);
   new ResizeObserver(debounce(fitTitles, 120)).observe(grid);
   const refresh = debounce(() => { if (!abort.signal.aborted) render(); }, 150);
   const unsubscribe = store.onChange(refresh);
