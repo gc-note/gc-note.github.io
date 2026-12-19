@@ -1,3 +1,4 @@
+import { spring } from './motion.js';
 import * as store from './store.js';
 import { el } from './util.js';
 
@@ -59,6 +60,7 @@ export function tabStrip(current) {
         start = null;
         if (!drag) return;
         const { to, ids, raf, slot, block } = drag;
+        const from = tab.getBoundingClientRect().left;
         drag = null;
         cancelAnimationFrame(raf);
         document.removeEventListener('touchmove', block);
@@ -71,7 +73,14 @@ export function tabStrip(current) {
           order.splice(to, 0, ids[index]);
           save([...order, ...list().filter((id) => !order.includes(id))]);
         }
+        const target = drop ? to : index;
         render();
+        const landed = strip.children[target];
+        if (landed && drop) {
+          const gap = from - landed.getBoundingClientRect().left;
+          landed.classList.add('settling');
+          spring(gap, 0, { response: 0.34, damping: 0.9 }, (x) => { landed.style.transform = x ? `translateX(${x}px)` : ''; }, () => landed.classList.remove('settling'));
+        }
       };
       tab.addEventListener('pointerdown', (e) => {
         if (e.target.closest('.close') || e.button > 0) return;

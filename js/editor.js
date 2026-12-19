@@ -7,6 +7,7 @@ import { display, displayPopup } from './display.js';
 import { linkPopup, translatePopup, webAddress } from './popups.js';
 import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
+import { spring } from './motion.js';
 import { openHelp } from './help.js';
 import { watchTopTap } from './topscroll.js';
 import { lassoTargets } from './lasso.js';
@@ -1713,10 +1714,29 @@ export function openEditor(root, docId, startPage, memo = null) {
   let tucked = false;
   const toolBarEl = compact ? null : editor.querySelector('.tool-bar');
 
+  let barX = 0;
+  let barMotion = null;
+  function moveBar() {
+    barMotion?.stop();
+    toolBarEl.style.visibility = '';
+    if (dock === 'top') {
+      barX = 0;
+      toolBarEl.style.removeProperty('--tx');
+      return;
+    }
+    const width = toolBarEl.offsetWidth;
+    const to = !tucked ? 0 : dock === 'left' ? -(width + 20) : width + 50;
+    barMotion = spring(barX, to, { response: 0.4, damping: tucked ? 1 : 0.86 }, (x) => {
+      barX = x;
+      toolBarEl.style.setProperty('--tx', `${x}px`);
+    }, () => { if (to !== 0) toolBarEl.style.visibility = 'hidden'; });
+  }
+
   function applyDock() {
     editor.dataset.dock = dock;
     toolBarEl.classList.toggle('tucked', dock !== 'top' && tucked);
     editor.dataset.tucked = dock !== 'top' && tucked ? '1' : '';
+    moveBar();
     popOpen = false;
     renderOptions();
   }

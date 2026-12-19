@@ -588,8 +588,8 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .editor[data-dock="left"] > .tool-bar, .editor[data-dock="right"] > .tool-bar { position: absolute; z-index: 6; top: 50%; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; max-height: calc(100% - 140px); overflow-y: auto; scrollbar-width: none; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); touch-action: pan-y; transform: translate(var(--tx, 0), -50%); transition: transform .22s ease; }
 .editor[data-dock="left"] > .tool-bar { left: 8px; }
 .editor[data-dock="right"] > .tool-bar { right: 30px; }
-.editor[data-dock="left"] > .tool-bar.tucked { --tx: calc(-100% - 20px); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
-.editor[data-dock="right"] > .tool-bar.tucked { --tx: calc(100% + 50px); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+.editor[data-dock="left"] > .tool-bar.tucked { pointer-events: none; }
+.editor[data-dock="right"] > .tool-bar.tucked { pointer-events: none; }
 .dock-edge { display: none; position: absolute; z-index: 7; top: 110px; bottom: 20px; width: 26px; touch-action: none; }
 .editor[data-tucked="1"] .dock-edge { display: block; }
 .dock-edge.left { left: 0; }
@@ -604,7 +604,21 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .pop.fancy[data-side="right"]::before { top: var(--ay, 50%); left: auto; right: -7px; transform: translateY(-50%) rotate(135deg); }
 .editor[data-dock="left"] .dock-grip svg, .editor[data-dock="right"] .dock-grip svg { transform: rotate(90deg); }
 .doc-tabs { position: relative; }
-.doc-tabs .doc-tab { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .16s ease; }
+.doc-tabs .doc-tab { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .38s cubic-bezier(.2, .9, .25, 1); }
 .doc-tabs.reordering { touch-action: none; }
 .doc-tab.lifted { position: relative; z-index: 3; transition: none; background: var(--card); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transform-origin: center; opacity: .78; }
 .doc-tab-slot { position: absolute; top: 5px; bottom: 0; border-radius: 8px 8px 0 0; border: 2px dashed rgba(37, 99, 235, .5); border-bottom: 0; background: rgba(37, 99, 235, .1); pointer-events: none; transition: left .16s ease; }
+
+.doc-tab.settling { transition: none; position: relative; z-index: 3; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.tool-bar button:not(.dot):active, .modes button:active, .doc-tab:active:not(.lifted), .menu button:active { transform: scale(.96); transition: transform 100ms ease-out; }
+@keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
+.menu-layer > .menu { animation: menu-in .14s ease-out; }
+.pop.fancy { background: color-mix(in srgb, var(--card) 78%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); border: 1px solid rgba(255, 255, 255, .45); }
+.editor[data-dock="left"] > .tool-bar, .editor[data-dock="right"] > .tool-bar { background: color-mix(in srgb, var(--card) 78%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+@media (prefers-reduced-transparency: reduce) {
+  .pop.fancy, .editor[data-dock="left"] > .tool-bar, .editor[data-dock="right"] > .tool-bar { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-tabs .doc-tab, .tool-bar button, .modes button { transition: none; }
+  .menu-layer > .menu { animation: none; }
+}
