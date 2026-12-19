@@ -315,21 +315,27 @@ export function openLibrary(root, user, onSignOut) {
       class: state.section === section && state.folder === folder ? 'on' : '',
       onclick: () => { Object.assign(state, { section, folder }); picked = null; render(); }
     }, icon(name), el('span', {}, label));
-    const folderRow = (f) => {
+    const folderRow = (f, depth = 0) => {
       const inside = store.all('doc', (d) => d.folder === f.id && !d.trashed).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
-      const shown = inside.length > 0 && expanded.has(f.id);
+      const subs = childrenOf(f.id);
+      const has = inside.length > 0 || subs.length > 0;
+      const shown = has && expanded.has(f.id);
       const label = shown ? 'Collapse' : 'Expand';
+      const pad = depth * 16;
       return el('div', { class: 'folder' },
-        el('div', { class: 'folder-row' },
-          link(inside.length ? 'folder-docs' : 'folder', f.name, 'folder', f.id),
-          inside.length ? el('button', {
+        el('div', { class: 'folder-row', style: pad ? `padding-left:${pad}px` : '' },
+          link(has ? 'folder-docs' : 'folder', f.name, 'folder', f.id),
+          has ? el('button', {
             class: 'chevron', 'aria-label': label, title: label, 'aria-expanded': String(shown),
             onclick: () => {
               if (!expanded.delete(f.id)) expanded.add(f.id);
               render();
             }
           }, icon(shown ? 'collapse' : 'expand')) : null),
-        shown ? el('div', { class: 'folder-docs' }, inside.map((d) => el('button', { onclick: () => open(d.id) }, d.title))) : null);
+        shown ? el('div', { class: 'folder-docs' }, [
+          ...subs.map((c) => folderRow(c, depth + 1)),
+          ...inside.map((d) => el('button', { style: `padding-left:${30 + pad}px`, onclick: () => open(d.id) }, d.title))
+        ]) : null);
     };
     nav.replaceChildren(
       link('archive', TITLES.all, 'all'),

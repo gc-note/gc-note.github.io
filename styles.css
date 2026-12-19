@@ -85,7 +85,7 @@ button .icon[src$="/add.png"] { width: 15px; height: 15px; margin: 0 2px; }
 .folder, .folder-docs { display: flex; flex-direction: column; gap: 4px; }
 .folder-row { display: flex; align-items: center; gap: 2px; }
 .folder-row button:first-child { flex: 1; min-width: 0; }
-.library .side .folder-docs button { padding-left: 30px; border: 0; background: none; font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: block; }
+.library .side .folder-docs > button { padding-left: 30px; border: 0; background: none; font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: block; }
 .library h2 .sort { font-size: 12px; font-weight: 400; }
 button.bare { border: 0; background: none; padding: 4px 6px; flex-shrink: 0; }
 .editor header .doc-title { margin-left: 2px; }
