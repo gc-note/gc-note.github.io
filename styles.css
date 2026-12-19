@@ -287,7 +287,7 @@ span.avatar { display: grid; place-items: center; background: var(--blue); color
 @media (max-width: 600px) { .library .side .account { gap: 4px; padding: 8px 4px; } .library .side .avatar { width: 26px; height: 26px; } }
 .smoothing { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; }
 .smoothing .levels { display: flex; padding: 3px; gap: 2px; background: var(--wash); border-radius: 10px; }
-.menu .smoothing .levels button { flex: 1; padding: 6px 4px; text-align: center; font-size: 13px; border-radius: 8px; }
+.menu .smoothing .levels button { display: flex; justify-content: center; flex: 1 1 0; min-width: 0; padding: 6px 4px; text-align: center; font-size: 13px; border-radius: 8px; }
 .menu .smoothing .levels button.on, .menu .smoothing .levels button.on:hover { background: var(--blue); color: #fff; }
 .settings-menu { width: min(270px, calc(100vw - 16px)); }
 .settings-menu .switch-row { gap: 10px; padding: 10px 14px; }
@@ -636,3 +636,11 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .editor[data-dock="left"] > .tool-bar .tools button.dot, .editor[data-dock="right"] > .tool-bar .tools button.dot { align-self: stretch; width: auto; height: 30px; margin: -5px 0 0; border-radius: 0 0 10px 10px; }
 .pop.fancy { background: color-mix(in srgb, var(--card) 58%, transparent); -webkit-backdrop-filter: blur(26px) saturate(190%); backdrop-filter: blur(26px) saturate(190%); }
 .pop.fancy .choices-row button:not(.on), .pop.fancy .stepper button, .pop.fancy .more-head { background: color-mix(in srgb, var(--card) 40%, transparent); }
+
+.editor:not(.compact) > .tool-bar .tools button[data-tool].on:has(+ .dot) { padding-left: 8px; padding-right: 8px; }
+.editor:not(.compact) > .tool-bar .tools button[data-tool].on:has(+ .dot)::before { inset: 0 -40px 0 0; }
+.editor:not(.compact) > .tool-bar .tools button.dot { width: 40px; margin: 0 4px 0 -5px; }
+.editor[data-dock="left"] > .tool-bar .tools button[data-tool].on:has(+ .dot)::before, .editor[data-dock="right"] > .tool-bar .tools button[data-tool].on:has(+ .dot)::before { inset: 0 0 -33px 0; }
+.editor[data-dock="left"] > .tool-bar .tools button.dot, .editor[data-dock="right"] > .tool-bar .tools button.dot { width: auto; height: 33px; margin: -4px 0 0; }
+.pop.fancy { background: color-mix(in srgb, var(--card) 38%, transparent); -webkit-backdrop-filter: blur(30px) saturate(200%); backdrop-filter: blur(30px) saturate(200%); box-shadow: 0 18px 50px rgba(15, 40, 90, .2), inset 0 1px 0 rgba(255, 255, 255, .8); }
+.pop.fancy .choices-row button:not(.on), .pop.fancy .stepper button, .pop.fancy .more-head { background: color-mix(in srgb, var(--card) 30%, transparent); }
