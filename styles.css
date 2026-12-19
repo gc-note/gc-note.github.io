@@ -624,3 +624,6 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 }
 .library .card .open:active { transform: scale(.97); transition: transform 100ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .library .card .open { transition: none; } }
+.thick-dot { transition: width .16s cubic-bezier(.2, .9, .25, 1), height .16s cubic-bezier(.2, .9, .25, 1), background .16s ease-out; }
+.pop.fancy .swatch:active, .pop.fancy .choices-row button:active { transform: scale(.94); transition: transform 100ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .thick-dot { transition: none; } }

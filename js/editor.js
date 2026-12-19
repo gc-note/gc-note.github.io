@@ -111,6 +111,8 @@ export function openEditor(root, docId, startPage, memo = null) {
     el('button', { type: 'submit' }, 'Go'));
   const options = el('div', { class: 'options' });
   const pop = el('div', { class: 'pop', hidden: true });
+  let popPicked = false;
+  pop.addEventListener('click', (e) => { if (e.target.closest('.swatch, .choices-row button')) popPicked = true; }, true);
   const dot = el('button', { class: 'dot', 'aria-label': 'Tool settings', onclick: () => { popOpen = !popOpen; renderOptions(); } });
   const isBoard = store.get(docId).type === 'whiteboard';
   if (MARKS.some(([id]) => id === prefs.tool)) prefs.tool = null;
@@ -2266,6 +2268,12 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (pop.hidden) tapes.endDeleting();
     if (!pop.hidden) {
       pop.replaceChildren(...toolPanel(tool, colorKey));
+      if (popPicked) {
+        popPicked = false;
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          for (const node of pop.querySelectorAll('.swatch.on, .choices-row button.on')) node.animate([{ transform: 'scale(.84)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+        }
+      }
       const area = stage.getBoundingClientRect();
       const anchor = dot.getBoundingClientRect();
       pop.style.setProperty('--sh', `${area.height}px`);
