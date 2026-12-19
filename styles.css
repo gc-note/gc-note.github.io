@@ -645,3 +645,4 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .pop.fancy { background: color-mix(in srgb, var(--card) 38%, transparent); -webkit-backdrop-filter: blur(30px) saturate(200%); backdrop-filter: blur(30px) saturate(200%); box-shadow: 0 18px 50px rgba(15, 40, 90, .2), inset 0 1px 0 rgba(255, 255, 255, .8); }
 .pop.fancy .choices-row button:not(.on), .pop.fancy .stepper button, .pop.fancy .more-head { background: color-mix(in srgb, var(--card) 30%, transparent); }
 .pop.fancy { background: color-mix(in srgb, var(--card) 30%, transparent); -webkit-backdrop-filter: blur(10px) saturate(150%); backdrop-filter: blur(10px) saturate(150%); }
+.pop.fancy { background: color-mix(in srgb, var(--card) 52%, transparent); -webkit-backdrop-filter: blur(2.5px) saturate(120%); backdrop-filter: blur(2.5px) saturate(120%); }
