@@ -116,7 +116,7 @@ button.size i { border-radius: 50%; background: #9ca3af; display: block; }
 .tool-bar .tools { margin: 0 auto; }
 .tools, .options { display: flex; gap: 5px; align-items: center; }
 .tools button[data-tool] { padding: 5px 12px; }
-button.dot { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #9ca3af; flex-shrink: 0; margin: 0 3px; }
+button.dot { background: var(--dot, #9ca3af); width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #9ca3af; flex-shrink: 0; margin: 0 3px; }
 .options, .pop { position: absolute; z-index: 3; top: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; box-shadow: var(--shadow); }
 .options { left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); overflow-x: auto; }
 .pop { display: flex; flex-direction: column; gap: 10px; padding: 12px; max-width: calc(100% - 16px); }
@@ -627,3 +627,12 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .thick-dot { transition: width .16s cubic-bezier(.2, .9, .25, 1), height .16s cubic-bezier(.2, .9, .25, 1), background .16s ease-out; }
 .pop.fancy .swatch:active, .pop.fancy .choices-row button:active { transform: scale(.94); transition: transform 100ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .thick-dot { transition: none; } }
+
+.editor:not(.compact) > .tool-bar .tools button[data-tool].on:has(+ .dot) { position: relative; z-index: 0; background: none; box-shadow: none; }
+.editor:not(.compact) > .tool-bar .tools button[data-tool].on:has(+ .dot)::before { content: ''; position: absolute; z-index: -1; inset: 0 -29px 0 0; border-radius: 10px; background: var(--tint); box-shadow: inset 0 0 0 1.5px var(--blue); }
+.editor:not(.compact) > .tool-bar .tools button.dot { position: relative; align-self: stretch; width: 30px; height: auto; margin: 0 4px 0 -6px; padding: 0; border: 0; border-radius: 0 10px 10px 0; background: none; box-shadow: none; }
+.editor:not(.compact) > .tool-bar .tools button.dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--dot, #9ca3af); box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(107, 114, 128, .55); }
+.editor[data-dock="left"] > .tool-bar .tools button[data-tool].on:has(+ .dot)::before, .editor[data-dock="right"] > .tool-bar .tools button[data-tool].on:has(+ .dot)::before { inset: 0 0 -29px 0; }
+.editor[data-dock="left"] > .tool-bar .tools button.dot, .editor[data-dock="right"] > .tool-bar .tools button.dot { align-self: stretch; width: auto; height: 30px; margin: -5px 0 0; border-radius: 0 0 10px 10px; }
+.pop.fancy { background: color-mix(in srgb, var(--card) 58%, transparent); -webkit-backdrop-filter: blur(26px) saturate(190%); backdrop-filter: blur(26px) saturate(190%); }
+.pop.fancy .choices-row button:not(.on), .pop.fancy .stepper button, .pop.fancy .more-head { background: color-mix(in srgb, var(--card) 40%, transparent); }

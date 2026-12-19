@@ -112,7 +112,12 @@ export function openEditor(root, docId, startPage, memo = null) {
   const options = el('div', { class: 'options' });
   const pop = el('div', { class: 'pop', hidden: true });
   let popPicked = false;
-  pop.addEventListener('click', (e) => { if (e.target.closest('.swatch, .choices-row button')) popPicked = true; }, true);
+  pop.addEventListener('click', (e) => {
+    const button = e.target.closest('.swatch, .choices-row button');
+    const group = button?.closest('.swatches, .choices-row');
+    if (!group) return;
+    popPicked = { group: [...pop.querySelectorAll('.swatches, .choices-row')].indexOf(group), index: [...group.children].indexOf(button) };
+  }, true);
   const dot = el('button', { class: 'dot', 'aria-label': 'Tool settings', onclick: () => { popOpen = !popOpen; renderOptions(); } });
   const isBoard = store.get(docId).type === 'whiteboard';
   if (MARKS.some(([id]) => id === prefs.tool)) prefs.tool = null;
@@ -2261,7 +2266,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     const colorKey = tool === 'hl' ? 'hlColor' : tool === 'text' ? 'textColor' : 'color';
     if (dotted) {
       toolbar.querySelector(`[data-tool="${tool}"]`).after(dot);
-      dot.style.background = tool === 'eraser' ? '#9ca3af' : tool === 'tape' ? tapes.tapePaint() : prefs[colorKey];
+      dot.style.setProperty('--dot', tool === 'eraser' ? '#9ca3af' : tool === 'tape' ? tapes.tapePaint() : prefs[colorKey]);
     } else dot.remove();
     pop.hidden = !(dotted && popOpen);
     pop.classList.add('fancy');
@@ -2269,9 +2274,12 @@ export function openEditor(root, docId, startPage, memo = null) {
     if (!pop.hidden) {
       pop.replaceChildren(...toolPanel(tool, colorKey));
       if (popPicked) {
+        const picked = popPicked;
         popPicked = false;
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          for (const node of pop.querySelectorAll('.swatch.on, .choices-row button.on')) node.animate([{ transform: 'scale(.84)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+          const group = pop.querySelectorAll('.swatches, .choices-row')[picked.group];
+          const node = group?.children[picked.index];
+          if (node) node.animate([{ transform: 'scale(.84)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' });
         }
       }
       const area = stage.getBoundingClientRect();
