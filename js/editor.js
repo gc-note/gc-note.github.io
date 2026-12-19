@@ -7,7 +7,7 @@ import { display, displayPopup } from './display.js';
 import { linkPopup, translatePopup, webAddress } from './popups.js';
 import { search } from './search.js';
 import { pencilOnly, pencilSwitch } from './account.js';
-import { spring } from './motion.js';
+import { slideIn, slideOut, spring } from './motion.js';
 import { openHelp } from './help.js';
 import { watchTopTap } from './topscroll.js';
 import { lassoTargets } from './lasso.js';
@@ -549,6 +549,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     const pane = el('div', { class: 'memo-pane' });
     editor.append(pane);
     editor.classList.add('split');
+    slideIn(pane, matchMedia('(orientation: portrait)').matches ? '0, 100%' : '100%, 0');
     locked = true;
     selection.clear();
     words = null;
@@ -679,11 +680,21 @@ export function openEditor(root, docId, startPage, memo = null) {
 
   function toggleRight(name) {
     closeNote();
+    const wasOpen = !rightSide.hidden;
     right = right === name ? null : name;
-    rightSide.hidden = !right;
     searches++;
     found = null;
-    renderRight();
+    if (right) {
+      rightSide.hidden = false;
+      if (!wasOpen) slideIn(rightSide, '100%, 0');
+      renderRight();
+    } else {
+      slideOut(rightSide, '100%, 0', () => {
+        if (right) return;
+        rightSide.hidden = true;
+        renderRight();
+      });
+    }
     draw();
   }
 
@@ -3439,8 +3450,14 @@ export function openEditor(root, docId, startPage, memo = null) {
   addEventListener('beforeunload', (e) => { if (recorder) e.preventDefault(); }, { signal });
 
   function togglePanel(name) {
+    const wasOpen = !side.hidden;
     panel = panel === name ? null : name;
-    side.hidden = !panel;
+    if (panel) {
+      side.hidden = false;
+      if (!wasOpen) slideIn(side, '-100%, 0');
+    } else {
+      slideOut(side, '-100%, 0', () => { if (!panel) side.hidden = true; });
+    }
     renderPanel();
     const current = panel === 'pages' && side.querySelector('.thumb.on');
     if (current) side.scrollTop += current.getBoundingClientRect().top - side.getBoundingClientRect().top - 40;
