@@ -536,7 +536,7 @@ body.top-armed #app { position: fixed; inset: 0; height: auto; }
 .editor:not(.compact) .tool-bar .tools { margin: 0; }
 .editor:not(.compact) .tool-bar .fixed { flex: 0 0 auto; margin-left: auto; }
 
-.pop.fancy { top: 16px; width: 360px; box-sizing: border-box; padding: 18px 20px 20px; gap: 18px; border-radius: 22px; }
+.pop.fancy { top: 8px; width: 360px; box-sizing: border-box; padding: 18px 20px 20px; gap: 18px; border-radius: 22px; }
 .pop.fancy::before { content: ''; position: absolute; top: -7px; left: var(--ax, 50%); width: 12px; height: 12px; background: var(--card); border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); }
 .pop-title { text-align: center; font-size: 17px; font-weight: 600; }
 .pop .sec { display: flex; flex-direction: column; gap: 10px; }
