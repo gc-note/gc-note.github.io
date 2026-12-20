@@ -183,7 +183,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     onclick: (e) => openInsert(e.currentTarget)
   }, icon('add'));
   const toolbar = el('div', { class: 'tools' }, ...(compact
-    ? [penButton, toolButton(['eraser', 'Eraser']), toolButton(['text', 'Text Box']), iconButton('photo', 'Photo', addImage), stickerButton()]
+    ? [penButton, toolButton(['eraser', 'Eraser']), toolButton(['text', 'Text Box']), toolButton(toolOf('lasso')), iconButton('photo', 'Photo', addImage), stickerButton()]
     : [
       ['pen', 'hl', 'eraser', 'text', 'shape', 'tape'].map((id) => toolButton(toolOf(id))),
       el('span', { class: 'divider' }),

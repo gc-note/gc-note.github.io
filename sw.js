@@ -1,4 +1,4 @@
-const CACHE = 'gachon-note-v141';
+const CACHE = 'gachon-note-v142';
 const SHELL = [
   './', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest',
   ...['app', 'auth', 'audio', 'account', 'help', 'display', 'drive', 'editor', 'editor-config', 'editor-util', 'editor-tape', 'cropper', 'export', 'geometry', 'library', 'model', 'pdf', 'pdftext', 'popups', 'render', 'search', 'shapesnap', 'smooth', 'theme', 'theme-boot', 'status', 'store', 'sync', 'tabs', 'motion', 'scribble', 'lasso', 'textdoc', 'topscroll', 'util'].map((n) => `js/${n}.js`),
