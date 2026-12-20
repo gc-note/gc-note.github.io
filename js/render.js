@@ -168,17 +168,38 @@ export function drawStroke(ctx, item, changing = false) {
       ctx.stroke(run.path);
     }
   } else {
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha *= item.alpha ?? 0.35;
-    ctx.lineWidth = size;
-    ctx.beginPath();
-    if (pts.length === 1) {
-      ctx.arc(pts[0][0], pts[0][1], size / 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
-      ctx.stroke();
+    const alpha = ctx.globalAlpha * (item.alpha ?? 0.35);
+    const m = ctx.getTransform();
+    const pad = size / 2 + 2;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const corners = [[Math.min(...xs) - pad, Math.min(...ys) - pad], [Math.max(...xs) + pad, Math.min(...ys) - pad], [Math.min(...xs) - pad, Math.max(...ys) + pad], [Math.max(...xs) + pad, Math.max(...ys) + pad]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
+    const left = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[0]))));
+    const top = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[1]))));
+    const right = Math.min(ctx.canvas.width, Math.ceil(Math.max(...corners.map((c) => c[0]))));
+    const bottom = Math.min(ctx.canvas.height, Math.ceil(Math.max(...corners.map((c) => c[1]))));
+    if (right > left && bottom > top) {
+      const layer = document.createElement('canvas');
+      layer.width = right - left;
+      layer.height = bottom - top;
+      const lctx = layer.getContext('2d');
+      lctx.setTransform(m.a, m.b, m.c, m.d, m.e - left, m.f - top);
+      lctx.strokeStyle = lctx.fillStyle = color;
+      lctx.lineCap = lctx.lineJoin = 'round';
+      lctx.lineWidth = size;
+      lctx.beginPath();
+      if (pts.length === 1) {
+        lctx.arc(pts[0][0], pts[0][1], size / 2, 0, Math.PI * 2);
+        lctx.fill();
+      } else {
+        lctx.moveTo(pts[0][0], pts[0][1]);
+        for (const [x, y] of pts.slice(1)) lctx.lineTo(x, y);
+        lctx.stroke();
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(layer, left, top);
     }
   }
   ctx.restore();
