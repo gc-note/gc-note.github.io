@@ -1874,9 +1874,11 @@ export function openEditor(root, docId, startPage, memo = null) {
     const section = (label, ...body) => el('div', { class: 'sec' }, el('div', { class: 'sec-label' }, label), ...body);
     const choice = (on, onclick, ...content) => el('button', { class: on ? 'on' : '', onclick }, ...content);
     const pick = (key, value) => () => { prefs[key] = value; savePrefs(); renderOptions(); };
-    const thickness = (key, { min = 0.5, max = 10, step = 0.5, tint = colorKey } = {}) => {
+    const thickness = (key, { min = 0.5, max = 10, step = 0.5, tint = colorKey, real = 0 } = {}) => {
+      if (prefs[key] > max) { prefs[key] = max; savePrefs(); }
       const value = el('span', { class: 'thick-val' });
       const mark = el('i', { class: 'thick-dot' });
+      const box = real ? (key === 'hlSize' ? 40 : 20) : 16;
       const input = el('input', {
         type: 'range', min: String(min), max: String(max), step: String(step), value: String(prefs[key]), 'aria-label': 'Thickness',
         oninput: (e) => { prefs[key] = Number(e.target.value); savePrefs(); sync(); }
@@ -1885,11 +1887,12 @@ export function openEditor(root, docId, startPage, memo = null) {
         const size = Number(input.value);
         value.textContent = `${size} pt`;
         input.style.setProperty('--p', `${(size - min) / (max - min) * 100}%`);
-        mark.style.width = mark.style.height = `${Math.min(16, 2 + size * 0.9)}px`;
+        const px = real ? Math.min(box, Math.max(2, real(size) * view.s)) : Math.min(16, 2 + size * 0.9);
+        mark.style.width = mark.style.height = `${px}px`;
         mark.style.background = prefs[tint] || '#9ca3af';
       };
       sync();
-      return el('div', { class: 'thick' }, el('span', { class: 'thick-mark' }, mark), input, value);
+      return el('div', { class: 'thick' }, el('span', { class: 'thick-mark', style: real ? `flex-basis:${box}px;height:${box}px` : '' }, mark), input, value);
     };
     const names = { pen: 'Pen', hl: 'Highlighter', eraser: 'Eraser', shape: 'Shape', text: 'Text' };
     if (tool === 'tape') {
@@ -1952,7 +1955,7 @@ export function openEditor(root, docId, startPage, memo = null) {
     }
     parts.push(
       section('Color', el('div', { class: 'swatches' }, swatches(colorKey, tool === 'hl' ? HL_COLORS : PEN_COLORS, () => { popOpen = false; }))),
-      section('Thickness', thickness(tool === 'pen' ? 'penSize' : tool === 'hl' ? 'hlSize' : 'size')));
+      section('Thickness', tool === 'pen' ? thickness('penSize', { real: (v) => v * 0.95 }) : tool === 'hl' ? thickness('hlSize', { max: 5, real: (v) => v * 6 }) : thickness('size')));
     if (tool === 'pen') {
       parts.push(section('Tip sensitivity', el('div', { class: 'choices-row' }, [[false, 'Persistent'], [true, 'Variable']].map(([value, label]) =>
         choice(prefs.pressure === value, pick('pressure', value), nib(value, prefs.color), el('span', {}, label))))));
@@ -2285,6 +2288,9 @@ export function openEditor(root, docId, startPage, memo = null) {
       const area = stage.getBoundingClientRect();
       const anchor = dot.getBoundingClientRect();
       pop.style.setProperty('--sh', `${area.height}px`);
+      if (dock !== 'top' || compact) {
+        if (pop.parentNode !== stage) stage.append(pop);
+      } else if (pop.parentNode !== editor) editor.append(pop);
       if (dock !== 'top') {
         const bar = toolBarEl.getBoundingClientRect();
         const centerY = anchor.top + anchor.height / 2 - area.top;
@@ -2294,9 +2300,10 @@ export function openEditor(root, docId, startPage, memo = null) {
         pop.style.setProperty('--ay', `${centerY - top}px`);
         pop.dataset.side = dock;
       } else {
-        const center = anchor.left + anchor.width / 2 - area.left;
-        const left = Math.max(8, Math.min(area.width - pop.offsetWidth - 8, center - pop.offsetWidth / 2));
-        pop.style.top = '';
+        const host = compact ? area : editor.getBoundingClientRect();
+        const center = anchor.left + anchor.width / 2 - host.left;
+        const left = Math.max(8, Math.min(host.width - pop.offsetWidth - 8, center - pop.offsetWidth / 2));
+        pop.style.top = compact ? '' : `${Math.round(anchor.bottom - host.top + 10)}px`;
         pop.style.left = `${left}px`;
         pop.style.setProperty('--ax', `${center - left}px`);
         delete pop.dataset.side;
